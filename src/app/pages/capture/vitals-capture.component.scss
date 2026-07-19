@@ -1452,3 +1452,19 @@
     width: 100%;
   }
 }
+
+.hg-vitals-instructions-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.hg-vitals-instructions-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}

@@ -5,12 +5,18 @@ export interface VitalsCaptureSession {
   patientId: string;
   registration: MindsetPatientRegistration | null;
   mindsetPatientAlreadyRegistered: boolean;
+  mobilePreRegistered?: boolean;
+  returnUrl?: string | null;
+  mobileLaunch?: boolean;
 }
 
 interface DoneRestartSnapshot {
   patientId: string;
   registration: MindsetPatientRegistration | null;
   mindsetPatientAlreadyRegistered: boolean;
+  mobilePreRegistered?: boolean;
+  returnUrl?: string | null;
+  mobileLaunch?: boolean;
   expiresAt: number;
 }
 
@@ -68,6 +74,9 @@ export class CaptureSessionService {
       patientId: session.patientId.trim(),
       registration: session.registration,
       mindsetPatientAlreadyRegistered: session.mindsetPatientAlreadyRegistered,
+      mobilePreRegistered: session.mobilePreRegistered,
+      returnUrl: session.returnUrl ?? null,
+      mobileLaunch: session.mobileLaunch,
       expiresAt: Date.now() + ttlMs,
     };
 
@@ -104,6 +113,9 @@ export class CaptureSessionService {
             ? (parsed.registration as MindsetPatientRegistration)
             : null,
         mindsetPatientAlreadyRegistered: !!parsed.mindsetPatientAlreadyRegistered,
+        mobilePreRegistered: !!parsed.mobilePreRegistered,
+        returnUrl: typeof parsed.returnUrl === 'string' ? parsed.returnUrl : null,
+        mobileLaunch: !!parsed.mobileLaunch,
       };
     } catch {
       this.clearDoneRestartSnapshot();

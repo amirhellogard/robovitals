@@ -13,8 +13,10 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { extractMindsetVitalsApiErrorMessage, isGatewayHttpStatus, isMissingProSubmissionCaptureError } from '../../mindset/mindset-vitals-http-errors';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { firstValueFrom, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { extractMindsetVitalsApiErrorMessage, isGatewayHttpStatus, isMissingProSubmissionCaptureError, normalizePatientLookupMessage } from '../../mindset/mindset-vitals-http-errors';
 import { MindsetVitalsSdkRuntimeService } from '../../mindset/mindset-vitals-sdk-runtime.service';
 import { CaptureSessionService } from '../../mindset/capture-session.service';
 import { MindsetPatientRegistration, MindsetVitalsCaptureRequest, MindsetVitalsService } from '../../mindset/mindset-vitals.service';
@@ -27,10 +29,8 @@ import {
   buildVitalResultRowsForCapture,
   hasUnmeasurableResults,
   hasSubmittableResults,
-  hasWarningResults,
   needsRespiratoryRateVerification,
   needsPulseRateVerification,
-  needsBoundaryQualifierVerification,
   vitalEmojiIcon,
   vitalTagsToCaptureCards,
   VITALS_RESULTS_BP_NOTE,
@@ -56,14 +56,28 @@ import {
 } from './scan-progress-paths';
 import {
   measureWithRetries,
+  MINDSET_VITALS_BOUNDARY_MAX_ATTEMPTS,
   MINDSET_VITALS_MAX_ATTEMPTS,
 } from '../../mindset/mindset-vitals-retry.helper';
+import { isAllowedReturnUrl, persistMobileLaunchContext } from '../../mindset/mobile-launch.helper';
+import { CaptureInactivityService } from '../../mindset/capture-inactivity.service';
+import { VITAL_TRAC_INSTRUCTIONS_COMPLETE_MESSAGE } from '../../mindset/instructions-for-use.constants';
+import {
+  buildVitalTracQuickViewEmbedUrl,
+} from '../../mindset/vital-trac-instructions.helper';
 import { IfuHelpButtonComponent } from '../../shared/ifu-help-button/ifu-help-button.component';
+import { VitalTracInstructionsButtonComponent } from '../../shared/vital-trac-instructions-button/vital-trac-instructions-button.component';
+
+const MOBILE_PATIENT_NOT_FOUND_MESSAGE =
+  'We could not find a patient record for this ID. Return to the app, verify the patient ID, and try again.';
+
+const SESSION_EXPIRED_MESSAGE =
+  'Your session has expired due to inactivity. Please start again.';
 
 @Component({
   selector: 'app-vitals-capture',
   standalone: true,
-  imports: [CommonModule, IfuHelpButtonComponent],
+  imports: [CommonModule, IfuHelpButtonComponent, VitalTracInstructionsButtonComponent],
   templateUrl: './vitals-capture.component.html',
   styleUrls: ['./vitals-capture.component.scss'],
   encapsulation: ViewEncapsulation.None,
@@ -81,6 +95,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   patientId = '';
   patientRegistration: MindsetPatientRegistration | null = null;
   mindsetPatientAlreadyRegistered = false;
+  mobilePreRegistered = false;
+  returnUrl: string | null = null;
+  isMobileLaunch = false;
+  mobilePatientValidationFailed = false;
 
   @ViewChild('videoEl', { static: false }) videoEl!: ElementRef<HTMLVideoElement>;
   public scanState: VitalsCaptureScanState = 'camera_permission_required';
@@ -140,15 +158,40 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   private captureFlowStarted = false;
   private vitalsCaptureSubmitted = false;
   public submitErrorMessage = '';
+  private sessionExpiredHandled = false;
+  showInstructionsOverlay = false;
+  instructionsOverlayCaptureFlow = false;
+  instructionsAcknowledged = false;
+  readonly instructionsCaptureFrameUrl: SafeResourceUrl;
+  readonly instructionsViewFrameUrl: SafeResourceUrl;
+  private inactivityMonitorStarted = false;
+  private readonly instructionsMessageHandler = (event: MessageEvent): void => {
+    if (event.origin !== window.location.origin) {
+      return;
+    }
+    if (event.data?.type !== VITAL_TRAC_INSTRUCTIONS_COMPLETE_MESSAGE) {
+      return;
+    }
+    this.ngZone.run(() => this.onInstructionsComplete(!!event.data?.skipFuture));
+  };
 
   constructor(
     private mindsetVitalsService: MindsetVitalsService,
     private mindsetSdkRuntime: MindsetVitalsSdkRuntimeService,
     private captureSession: CaptureSessionService,
+    private captureInactivity: CaptureInactivityService,
     private router: Router,
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,
-  ) { }
+    sanitizer: DomSanitizer,
+  ) {
+    this.instructionsCaptureFrameUrl = sanitizer.bypassSecurityTrustResourceUrl(
+      buildVitalTracQuickViewEmbedUrl({ captureFlow: true }),
+    );
+    this.instructionsViewFrameUrl = sanitizer.bypassSecurityTrustResourceUrl(
+      buildVitalTracQuickViewEmbedUrl(),
+    );
+  }
 
   ngOnInit(): void {
     document.body.classList.add('hg-capture-page');
@@ -163,9 +206,16 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.patientId = session.patientId;
     this.patientRegistration = session.registration;
     this.mindsetPatientAlreadyRegistered = session.mindsetPatientAlreadyRegistered;
+    this.mobilePreRegistered = !!session.mobilePreRegistered;
+    this.returnUrl = session.returnUrl ?? null;
+    this.isMobileLaunch = !!session.mobileLaunch;
     this.mindsetSdkRuntime.setPatientId(this.patientId);
     this.captureEpoch = this.mindsetSdkRuntime.startCaptureEpoch();
     this.resetState();
+    window.addEventListener('message', this.instructionsMessageHandler);
+    if (this.instructionsAcknowledged) {
+      this.startInactivityMonitor();
+    }
   }
 
   ngAfterViewInit(): void {
@@ -173,6 +223,8 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   ngOnDestroy(): void {
+    window.removeEventListener('message', this.instructionsMessageHandler);
+    this.captureInactivity.stop();
     document.body.classList.remove('hg-capture-page');
     void this.cleanup();
   }
@@ -223,10 +275,18 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   onBackClick = (): void => {
+    if (this.isMobileLaunch) {
+      void this.completeCaptureExit('cancelled');
+      return;
+    }
     void this.exitCaptureFullReload();
   };
 
   onDoneClick = (): void => {
+    if (this.isMobileLaunch) {
+      void this.completeCaptureExit('completed');
+      return;
+    }
     void this.restartFromHomeKeepingPatientId();
   };
 
@@ -270,6 +330,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   public get showStartScanButton(): boolean {
     return (
       (this.scanState === 'ready_to_scan' || this.scanState === 'scan_failed') &&
+      !this.mobilePatientValidationFailed &&
       !this.measurementInFlight &&
       !this.scanFinalizing &&
       !this.awaitingRetry &&
@@ -285,7 +346,9 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.scanState === 'initializing_scan' ||
       this.scanState === 'scanning_in_progress' ||
       this.scanState === 'camera_permission_required' ||
-      this.hasBlockingScanWarnings
+      this.hasBlockingScanWarnings ||
+      this.showInstructionsOverlay ||
+      !this.instructionsAcknowledged
     );
   }
 
@@ -318,6 +381,9 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       return `${this.submitErrorMessage} Tap Submit to try again.`;
     }
     if (this.awaitingRetry && this.retryStillNeeded.length) {
+      if (this.isBoundaryVerificationExhausted()) {
+        return 'Threshold reading confirmed after two scans. Tap Submit to save your results.';
+      }
       if (needsPulseRateVerification(this.sessionReviewRows)) {
         return 'Your pulse rate needs to be verified. Tap Retry to measure again, or Submit to save what you have.';
       }
@@ -422,7 +488,15 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   public get showMeasurementDecisionRetry(): boolean {
-    return this.awaitingRetry && this.retryStillNeeded.length > 0;
+    if (!this.awaitingRetry || this.retryStillNeeded.length === 0) {
+      return false;
+    }
+
+    if (this.isBoundaryVerificationExhausted()) {
+      return false;
+    }
+
+    return true;
   }
 
   public get showMeasurementDecisionSubmit(): boolean {
@@ -521,6 +595,8 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
 
     await this.mindsetSdkRuntime.captureVitalCoreVersion();
     this.syncCaptureCards();
+    this.captureInactivity.enableBackendTouch();
+    this.captureInactivity.recordActivity();
 
     const vitals = await this.waitForAuthorizedVitals(1000);
     if (!vitals.length) {
@@ -569,6 +645,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       return false;
     }
 
+    if (this.scanState === 'scan_failed' && this.resultRows.length === 0) {
+      return false;
+    }
+
     return (
       this.resultRows.length > 0 ||
       this.scanState === 'scan_completed' ||
@@ -600,10 +680,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     return this.coachingTip || 'Hold still while we capture your vitals.';
   }
 
-  public get showResultsWarning(): boolean {
-    return hasWarningResults(this.resultRows);
-  }
-
   public get showResultsUnmeasurable(): boolean {
     return hasUnmeasurableResults(this.resultRows);
   }
@@ -616,15 +692,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     );
   }
 
-  public get showResultsRangeWarningBanner(): boolean {
-    return (
-      this.scanState === 'scan_completed' &&
-      this.vitalsCaptureSubmitted &&
-      !this.isSubmitting &&
-      this.showResultsWarning
-    );
-  }
-
   public get showResultsSubmitError(): boolean {
     return (
       !!this.submitErrorMessage &&
@@ -632,28 +699,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.resultRows.length > 0
     );
   }
-
-  public get resultsRangeWarningMessage(): string {
-    if (needsBoundaryQualifierVerification(this.resultRows)) {
-      return 'One or more vitals are outside the measurable range. Tap Retry to verify your reading.';
-    }
-    return 'One or more vitals are outside the expected range. Please verify your results.';
-  }
-
-  public get showResultsBoundaryVerificationRetry(): boolean {
-    return (
-      this.scanState === 'scan_completed' &&
-      this.vitalsCaptureSubmitted &&
-      !this.isSubmitting &&
-      needsBoundaryQualifierVerification(this.resultRows)
-    );
-  }
-
-  public onResultsRemeasureClick = (): void => {
-    this.vitalsCaptureSubmitted = false;
-    this.returnToReadyScan('Tap Start Scan to verify your breathing rate.');
-    void this.reattachSdkForNewScan();
-  };
 
   public get showScanLineAnimation(): boolean {
     return (
@@ -806,6 +851,18 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.sessionReviewRows = buildVitalResultRowsForCapture(mapped, this.captureCards);
   }
 
+  private isBoundaryVerificationExhausted(): boolean {
+    const needsBoundaryVerify =
+      needsPulseRateVerification(this.sessionReviewRows) ||
+      needsRespiratoryRateVerification(this.sessionReviewRows);
+
+    if (!needsBoundaryVerify) {
+      return false;
+    }
+
+    return this.retryAttemptNumber >= MINDSET_VITALS_BOUNDARY_MAX_ATTEMPTS;
+  }
+
   private applyPendingVitalReadings(
     mapped: MappedVitalsCaptureResult,
     sdkResult: Record<string, unknown>,
@@ -813,7 +870,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     authorizedTags: string[],
   ): MappedVitalsCaptureResult {
     const pending = sdkResult['pendingVitalReadings'];
-    if (!pending || typeof pending !== 'object' || stillNeeded.length === 0) {
+    if (!pending || typeof pending !== 'object') {
       return mapped;
     }
 
@@ -821,7 +878,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     const authorized = new Set(authorizedTags);
     const next: MappedVitalsCaptureResult = { ...mapped };
 
-    if (stillNeeded.some((tag) => tag.startsWith('RR_'))) {
+    const needsRr =
+      stillNeeded.some((tag) => tag.startsWith('RR_')) ||
+      Object.keys(pendingReadings).some((tag) => tag.startsWith('RR_'));
+    if (needsRr) {
       const rrReading =
         (authorized.has('RR_MD') ? pendingReadings['RR_MD'] : undefined) ??
         (authorized.has('RR_GW') ? pendingReadings['RR_GW'] : undefined);
@@ -831,7 +891,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       }
     }
 
-    if (stillNeeded.some((tag) => tag.startsWith('PR_'))) {
+    const needsPr =
+      stillNeeded.some((tag) => tag.startsWith('PR_')) ||
+      Object.keys(pendingReadings).some((tag) => tag.startsWith('PR_'));
+    if (needsPr) {
       const prReading =
         (authorized.has('PR_MD') ? pendingReadings['PR_MD'] : undefined) ??
         (authorized.has('PR_GW') ? pendingReadings['PR_GW'] : undefined);
@@ -908,12 +971,42 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       patientId: this.patientId,
       registration: this.patientRegistration,
       mindsetPatientAlreadyRegistered: this.mindsetPatientAlreadyRegistered,
+      mobilePreRegistered: this.mobilePreRegistered,
+      returnUrl: this.returnUrl,
+      mobileLaunch: this.isMobileLaunch,
     };
 
     await this.cleanup();
     this.captureSession.clearActiveSession();
     this.captureSession.saveDoneRestartSnapshot(session);
     await this.mindsetSdkRuntime.ensureCleanCaptureStart();
+    window.location.href = `/?v=${Date.now()}`;
+  }
+
+  private async completeCaptureExit(status: 'completed' | 'cancelled'): Promise<void> {
+    const targetReturnUrl = this.returnUrl?.trim() ?? '';
+
+    await this.cleanup();
+    this.captureSession.clearActiveSession();
+    await this.mindsetSdkRuntime.ensureCleanCaptureStart();
+
+    if (this.isMobileLaunch) {
+      persistMobileLaunchContext(this.patientId, targetReturnUrl || null);
+      const params = new URLSearchParams();
+      params.set('status', status);
+      params.set('mobile', '1');
+      if (targetReturnUrl && isAllowedReturnUrl(targetReturnUrl)) {
+        params.set('returnUrl', targetReturnUrl);
+      }
+      window.location.replace(`/scan-complete?${params.toString()}`);
+      return;
+    }
+
+    if (status === 'completed') {
+      await this.restartFromHomeKeepingPatientId();
+      return;
+    }
+
     window.location.href = `/?v=${Date.now()}`;
   }
 
@@ -956,6 +1049,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.resultsMeasurementActive = false;
     this.vitalsCaptureSubmitted = false;
     this.captureFlowStarted = false;
+    this.mobilePatientValidationFailed = false;
     this.clearFaceGuide();
     this.videoStageStyle = null;
     this.cancelFaceNotDetectedRestart();
@@ -967,7 +1061,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   }
 
   private async ensureLocalPatientRegistered(): Promise<void> {
-    if (this.mindsetPatientAlreadyRegistered) {
+    if (this.mindsetPatientAlreadyRegistered || this.mobilePreRegistered) {
       return;
     }
 
@@ -992,6 +1086,32 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     }
   }
 
+  private async resolveMobilePatientRegistration(): Promise<void> {
+    if (!this.isMobileLaunch) {
+      return;
+    }
+
+    const status = await firstValueFrom(
+      this.mindsetVitalsService.lookupPatient(this.patientId).pipe(
+        catchError(() => of({ found: false, message: 'Unable to verify patient registration.' })),
+      ),
+    );
+
+    if (!status?.found) {
+      this.mobilePatientValidationFailed = true;
+      const lookupMessage = normalizePatientLookupMessage(status?.message);
+      throw new Error(
+        lookupMessage.toLowerCase().includes('no patient record found')
+          ? MOBILE_PATIENT_NOT_FOUND_MESSAGE
+          : lookupMessage || MOBILE_PATIENT_NOT_FOUND_MESSAGE,
+      );
+    }
+
+    this.mindsetPatientAlreadyRegistered = true;
+    this.mobilePreRegistered = true;
+    this.patientRegistered = true;
+  }
+
   private async beginCaptureFlow(): Promise<void> {
     if (!this.patientId || this.destroyPending) {
       return;
@@ -1008,7 +1128,8 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     try {
       this.scanState = 'initializing_scan';
       this.patientRegistration = this.patientRegistration ?? { memberId: this.patientId };
-      this.patientRegistered = this.mindsetPatientAlreadyRegistered;
+      await this.resolveMobilePatientRegistration();
+      this.patientRegistered = this.mindsetPatientAlreadyRegistered || this.mobilePreRegistered;
 
       if (!this.patientRegistered) {
         const createResponse = await firstValueFrom(
@@ -1038,10 +1159,125 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.scanState = 'ready_to_scan';
       this.statusMessage = '';
       this.refreshFaceGuideOverlay();
+      await this.loadScanInstructionsPreference();
+      this.maybeShowInstructionsOverlay();
     } catch (error) {
+      if (this.mobilePatientValidationFailed && this.isMobileLaunch) {
+        void this.redirectToCaptureErrorPage(this.resolveErrorMessage(error));
+        return;
+      }
+
       console.error('Vitals capture flow failed:', error);
       this.setFailedState(this.resolveErrorMessage(error), true);
     }
+  }
+
+  private startInactivityMonitor(): void {
+    if (this.inactivityMonitorStarted || !this.patientId) {
+      return;
+    }
+
+    this.inactivityMonitorStarted = true;
+    this.captureInactivity.start(this.patientId, () => {
+      void this.handleSessionExpired();
+    });
+  }
+
+  private async loadScanInstructionsPreference(): Promise<void> {
+    if (!this.patientId) {
+      return;
+    }
+
+    try {
+      const preference = await firstValueFrom(
+        this.mindsetVitalsService.getScanInstructionsPreference(this.patientId).pipe(
+          catchError(() => of({ success: false, skip: false })),
+        ),
+      );
+
+      if (preference.success && preference.skip) {
+        this.instructionsAcknowledged = true;
+      }
+    } catch {
+    }
+  }
+
+  private maybeShowInstructionsOverlay(): void {
+    if (this.instructionsAcknowledged) {
+      this.startInactivityMonitor();
+      return;
+    }
+
+    this.instructionsOverlayCaptureFlow = true;
+    this.showInstructionsOverlay = true;
+    this.captureInactivity.stop();
+    this.cdr.markForCheck();
+  }
+
+  private onInstructionsComplete(skipFuture: boolean): void {
+    if (skipFuture && this.patientId) {
+      void firstValueFrom(
+        this.mindsetVitalsService.setScanInstructionsPreference(this.patientId, true).pipe(
+          catchError(() => of({ success: false, skip: true })),
+        ),
+      ).catch(() => undefined);
+    }
+
+    this.instructionsAcknowledged = true;
+    this.showInstructionsOverlay = false;
+    this.startInactivityMonitor();
+    this.cdr.markForCheck();
+  }
+
+  private async redirectToCaptureErrorPage(message: string): Promise<void> {
+    const returnUrl = this.returnUrl?.trim() ?? '';
+    const params = new URLSearchParams();
+    params.set('title', 'Patient not found');
+    params.set('message', message);
+    params.set('mobile', '1');
+
+    persistMobileLaunchContext(this.patientId, returnUrl || null);
+
+    await this.cleanup();
+    this.captureSession.clearActiveSession();
+    await this.mindsetSdkRuntime.ensureCleanCaptureStart();
+
+    if (returnUrl && isAllowedReturnUrl(returnUrl)) {
+      params.set('returnUrl', returnUrl);
+    }
+
+    window.location.replace(`/capture-error?${params.toString()}`);
+  }
+
+  private async handleSessionExpired(): Promise<void> {
+    if (this.sessionExpiredHandled || this.isSubmitting) {
+      return;
+    }
+
+    this.sessionExpiredHandled = true;
+    this.captureInactivity.stop();
+
+    if (this.patientId) {
+      try {
+        await firstValueFrom(this.mindsetVitalsService.invalidateVitalsSession(this.patientId));
+      } catch {
+      }
+    }
+
+    const returnUrl = this.returnUrl?.trim() ?? '';
+    const params = new URLSearchParams();
+    params.set('title', 'Session expired');
+    params.set('message', SESSION_EXPIRED_MESSAGE);
+    params.set('mobile', this.isMobileLaunch ? '1' : '0');
+
+    if (returnUrl && isAllowedReturnUrl(returnUrl)) {
+      params.set('returnUrl', returnUrl);
+    }
+
+    await this.cleanup();
+    this.captureSession.clearAll();
+
+    window.location.replace(`/capture-error?${params.toString()}`);
   }
 
   private async startCamera(): Promise<void> {
@@ -1140,6 +1376,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
         }
       },
       onTimeLeft: (data) => {
+        if (this.scanState === 'scanning_in_progress' && !this.scanFinalizing) {
+          this.captureInactivity.recordActivity();
+        }
+
         if (
           !this.retryLoopActive ||
           this.scanState !== 'scanning_in_progress' ||
@@ -1271,11 +1511,12 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       });
 
       const vitalCoreVersion = this.mindsetSdkRuntime.getVitalCoreVersion();
-      const mapped = mapSdkStopResultToCaptureRequest(
+      let mapped = mapSdkStopResultToCaptureRequest(
         sdkResult,
         vitalCoreVersion,
         wantedVitals,
       );
+      mapped = this.applyPendingVitalReadings(mapped, sdkResult, wantedVitals, wantedVitals);
 
       if (this.userChoseSubmitDuringWait) {
         this.userChoseSubmitDuringWait = false;
@@ -1535,6 +1776,9 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.hasMeasuredOnce = true;
       await this.mindsetSdkRuntime.releaseAfterCapture(this.captureEpoch);
       this.vitalClient = null;
+      if (this.isMobileLaunch) {
+        void this.completeCaptureExit('completed');
+      }
     } catch (err) {
       const apiMessage = extractMindsetVitalsApiErrorMessage(err) || this.failureMessage;
       console.error('[Vitals Capture] Submit failed:', apiMessage, err);
@@ -1559,17 +1803,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       void this.mindsetSdkRuntime.startPreview(video);
     }
     this.cdr.markForCheck();
-  }
-
-  private async reattachSdkForNewScan(): Promise<void> {
-    try {
-      await this.attachSharedSdk();
-      this.refreshFaceGuideOverlay();
-      this.cdr.markForCheck();
-    } catch (error) {
-      console.error('Failed to reinitialize vitals scanner:', error);
-      this.setFailedState(this.resolveErrorMessage(error));
-    }
   }
 
   private resolveClientUserAgent(): string | undefined {
@@ -1618,6 +1851,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     if (!newPro?.success) {
       throw new Error(newPro?.message || 'Failed to create a new PRO submission for this session.');
     }
+    this.captureInactivity.enableBackendTouch();
   }
 
   private isRetriableCaptureError(error: unknown): boolean {
@@ -1652,6 +1886,9 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
 
   private mapSdkErrorText(message: string): string {
     const trimmed = message.trim();
+    if (trimmed.toLowerCase().includes('session has expired')) {
+      return SESSION_EXPIRED_MESSAGE;
+    }
     if (trimmed.includes('No remaining session attempts')) {
       return 'This scan session has ended. Close the scan window, then tap Capture Vitals again to start a new session.';
     }

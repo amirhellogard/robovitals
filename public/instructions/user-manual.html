@@ -7,31 +7,37 @@
   <title>RoboVitals AI — Instructions for Use</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="user-manual.css">
 </head>
 
 <body>
-  <div class="rv-page">
-    <header class="rv-hero">
-      <div class="rv-hero-orb rv-hero-orb-left" aria-hidden="true"></div>
-      <div class="rv-hero-orb rv-hero-orb-right" aria-hidden="true"></div>
-      <div class="rv-hero-grid" aria-hidden="true"></div>
-      <div class="rv-hero-inner">
-        <div class="rv-logo-wrap">
+  <div class="rv-manual">
+    <header class="rv-manual-hero">
+      <div class="rv-manual-hero-orb rv-manual-hero-orb-left" aria-hidden="true"></div>
+      <div class="rv-manual-hero-orb rv-manual-hero-orb-right" aria-hidden="true"></div>
+      <div class="rv-manual-hero-grid" aria-hidden="true"></div>
+      <div class="rv-manual-hero-inner">
+        <div class="rv-manual-hero-logo">
           <img src="/assets/images/robovitals-ai-logo.png" alt="RoboVitals AI — AI-Powered Health Insights"
-            class="rv-logo" width="360" height="auto">
+            class="rv-manual-hero-logo-img" width="320" height="auto">
         </div>
-        <h1 class="rv-hero-title">Instructions for Use</h1>
-        <p class="rv-hero-lead">Camera-based pulse and respiratory rate measurement</p>
-        <p class="rv-hero-meta">Hellogard Intelligence · Confidential — For patient and clinical review</p>
+        <p class="rv-manual-hero-eyebrow">RoboVitals AI</p>
+        <h1 class="rv-manual-hero-title">Instructions for Use</h1>
+        <p class="rv-manual-hero-lead">Official guidance for camera-based pulse and respiratory rate measurement</p>
+        <p class="rv-manual-hero-meta">Hellogard Intelligence · Confidential — For patient and clinical review</p>
+        <div class="rv-manual-hero-pills" aria-hidden="true">
+          <span class="rv-manual-hero-pill"><span class="rv-manual-hero-pill-dot"></span> Patient workflow</span>
+          <span class="rv-manual-hero-pill"><span class="rv-manual-hero-pill-dot"></span> Safety &amp; warnings</span>
+          <span class="rv-manual-hero-pill"><span class="rv-manual-hero-pill-dot"></span> Error reference</span>
+        </div>
       </div>
     </header>
 
     <main class="rv-manual-body">
-      <section class="rv-toc no-print" aria-label="Table of contents">
+      <section class="rv-toc rv-toc-no-print" aria-label="Table of contents">
         <h2>Contents</h2>
-        <p class="rv-section-lead">Browse sections or download the full manual.</p>
+        <p class="rv-manual-lead">Browse sections or download the full manual.</p>
         <ol class="rv-toc-list">
           <li><a href="#glossary-of-symbols">Glossary of Symbols</a></li>
           <li><a href="#getting-started">Getting Started</a></li>
@@ -49,7 +55,7 @@
 
       <section id="glossary-of-symbols" aria-labelledby="glossary-title">
         <h2 id="glossary-title">Glossary of Symbols</h2>
-        <table class="rv-table rv-glossary-table">
+        <table class="rv-table rv-table-glossary">
           <thead>
             <tr>
               <th scope="col">Symbol</th>
@@ -60,7 +66,7 @@
           <tbody>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--ifu" aria-hidden="true">
+                <span class="rv-symbol-badge rv-symbol-badge-ifu" aria-hidden="true">
                   <svg class="rv-symbol-graphic" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M14 10h22l14 14v26a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V13a3 3 0 0 1 3-3z" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round"/>
                     <path d="M36 10v14h14" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round"/>
@@ -75,7 +81,7 @@
             </tr>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--caution" aria-hidden="true">
+                <span class="rv-symbol-badge rv-symbol-badge-caution" aria-hidden="true">
                   <svg class="rv-symbol-graphic" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M32 9L56 52H8L32 9z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
                     <path d="M32 26v16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
@@ -88,7 +94,7 @@
             </tr>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--manufacturer" aria-hidden="true">
+                <span class="rv-symbol-badge rv-symbol-badge-manufacturer" aria-hidden="true">
                   <svg class="rv-symbol-graphic" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M10 50V28l10-8 10 5 12-10 12 8v27H10z" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round"/>
                     <path d="M24 25v25M40 20v30" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"/>
@@ -102,8 +108,8 @@
             </tr>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--rx" aria-hidden="true">
-                  <span class="rv-symbol-rx-mark">
+                <span class="rv-symbol-badge rv-symbol-badge-rx" aria-hidden="true">
+                  <span class="rv-symbol-rx">
                     <span class="rv-symbol-rx-top">Rx</span>
                     <span class="rv-symbol-rx-bottom">ONLY</span>
                   </span>
@@ -122,7 +128,7 @@
         <p>RoboVitals AI is a web application that measures your vital signs using the camera on your smartphone,
           tablet, laptop, or desktop computer. RoboVitals AI can be configured as a General Wellness application and/or
           prescribed by your healthcare provider as a Software as a Medical Device (SaMD).</p>
-        <table class="rv-table rv-product-table">
+        <table class="rv-table rv-table-product">
           <thead>
             <tr>
               <th scope="col">Icon</th>
@@ -133,8 +139,8 @@
           <tbody>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--rx" aria-hidden="true">
-                  <span class="rv-symbol-rx-mark">
+                <span class="rv-symbol-badge rv-symbol-badge-rx" aria-hidden="true">
+                  <span class="rv-symbol-rx">
                     <span class="rv-symbol-rx-top">Rx</span>
                     <span class="rv-symbol-rx-bottom">ONLY</span>
                   </span>
@@ -142,8 +148,8 @@
               </td>
               <td class="rv-symbol-title">Prescribed by Healthcare Provider (Rx Only)</td>
               <td>You can identify the prescription measurement display by the
-                <span class="rv-inline-symbol rv-inline-symbol--rx" aria-hidden="true">
-                  <span class="rv-product-rx-mark rv-product-rx-mark--inline">
+                <span class="rv-symbol-inline rv-symbol-inline-rx" aria-hidden="true">
+                  <span class="rv-product-rx rv-product-rx-inline">
                     <span class="rv-product-rx-left">Rx</span>
                     <span class="rv-product-rx-right">ONLY</span>
                   </span>
@@ -153,8 +159,8 @@
             </tr>
             <tr>
               <td class="rv-symbol-cell">
-                <span class="rv-symbol-badge rv-symbol-badge--wellness" aria-hidden="true">
-                  <svg class="rv-product-wellness-svg" viewBox="0 0 23 19" fill="none"
+                <span class="rv-symbol-badge rv-symbol-badge-wellness" aria-hidden="true">
+                  <svg class="rv-product-wellness" viewBox="0 0 23 19" fill="none"
                     xmlns="http://www.w3.org/2000/svg">
                     <path
                       d="M7.31129 8.69141C8.65695 9.5 9.82292 10.5703 10.7373 11.8359C11.0168 12.2227 11.2724 12.6289 11.5 13.0469C11.7276 12.625 11.9832 12.2227 12.2627 11.8359C13.1771 10.5703 14.3431 9.5 15.6887 8.69141C17.4736 7.61719 19.57 7 21.8021 7H22.1974C22.6406 7 23 7.35156 23 7.78516C23 13.5664 18.2123 18.25 12.3026 18.25H11.5H10.6974C4.78767 18.25 0 13.5664 0 7.78516C0 7.35156 0.359375 7 0.802604 7H1.19792C3.43003 7 5.52639 7.61719 7.31129 8.69141ZM12.0391 0.96875C12.666 1.62891 14.4788 3.77344 15.4092 7.39844C13.8918 8.24219 12.5582 9.38281 11.5 10.7422C10.4418 9.38281 9.10816 8.24609 7.5908 7.39844C8.51719 3.77344 10.33 1.62891 10.9609 0.96875C11.1007 0.824219 11.2964 0.75 11.5 0.75C11.7036 0.75 11.8993 0.824219 12.0391 0.96875Z"
@@ -164,8 +170,8 @@
               </td>
               <td class="rv-symbol-title">General Wellness (non-prescription)</td>
               <td>You can identify general-wellness vitals (such as blood pressure or oxygen) by the
-                <span class="rv-inline-symbol rv-inline-symbol--wellness" aria-hidden="true">
-                  <svg class="rv-product-wellness-svg rv-product-wellness-svg--inline" viewBox="0 0 23 19" fill="none"
+                <span class="rv-symbol-inline rv-symbol-inline-wellness" aria-hidden="true">
+                  <svg class="rv-product-wellness rv-product-wellness-inline" viewBox="0 0 23 19" fill="none"
                     xmlns="http://www.w3.org/2000/svg">
                     <path
                       d="M7.31129 8.69141C8.65695 9.5 9.82292 10.5703 10.7373 11.8359C11.0168 12.2227 11.2724 12.6289 11.5 13.0469C11.7276 12.625 11.9832 12.2227 12.2627 11.8359C13.1771 10.5703 14.3431 9.5 15.6887 8.69141C17.4736 7.61719 19.57 7 21.8021 7H22.1974C22.6406 7 23 7.35156 23 7.78516C23 13.5664 18.2123 18.25 12.3026 18.25H11.5H10.6974C4.78767 18.25 0 13.5664 0 7.78516C0 7.35156 0.359375 7 0.802604 7H1.19792C3.43003 7 5.52639 7.61719 7.31129 8.69141ZM12.0391 0.96875C12.666 1.62891 14.4788 3.77344 15.4092 7.39844C13.8918 8.24219 12.5582 9.38281 11.5 10.7422C10.4418 9.38281 9.10816 8.24609 7.5908 7.39844C8.51719 3.77344 10.33 1.62891 10.9609 0.96875C11.1007 0.824219 11.2964 0.75 11.5 0.75C11.7036 0.75 11.8993 0.824219 12.0391 0.96875Z"
@@ -462,24 +468,24 @@
         </ul>
       </section>
 
-      <section id="error-messages" class="rv-errors-section">
+      <section id="error-messages" class="rv-errors">
         <h2>5. Error Messages &amp; On-Screen Guidance</h2>
-        <p class="rv-section-lead">Quick reference for messages you may see during patient lookup, scanning, or submit.</p>
-        <div class="rv-error-list">
-        <div class="rv-error-block">
+        <p class="rv-manual-lead">Quick reference for messages you may see during patient lookup, scanning, or submit.</p>
+        <div class="rv-errors-list">
+        <div class="rv-errors-item">
           <h3>Patient ID Required / Registration Incomplete</h3>
           <p><strong>What it means:</strong> Patient ID is missing or required registration fields were not completed
             for a new patient.</p>
           <p><strong>Fix:</strong> Enter your Patient ID and all required fields (email, name, date of birth, height,
             weight, temperature), then tap <strong>Capture Vitals</strong> again.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>AI Models Still Loading</h3>
           <p><strong>What it means:</strong> The vitals engine has not finished loading.</p>
           <p><strong>Fix:</strong> Wait for the loading progress to reach 100%, then tap <strong>Capture Vitals</strong>.
             If loading fails, refresh the page or contact support.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Unable to Measure Vitals</h3>
           <p><strong>What it means:</strong> Pulse rate, breathing rate, or both could not be measured during the
             session.</p>
@@ -487,7 +493,7 @@
             center your face in the guide, and hold still. If readings are outside the displayed range (pulse below 40
             or above 120 bpm; breathing below 8 or above 30 bpm), verify by measuring again.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Verify Pulse or Breathing Rate</h3>
           <p><strong>What it means:</strong> A reading is outside the measurable display range and needs
             confirmation.</p>
@@ -495,47 +501,47 @@
             results screen after submit. You may tap <strong>Submit</strong> during a retry wait to save other vitals
             you already have.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Face Not Detected / Face Outside Guide</h3>
           <p><strong>What it means:</strong> Your face is not centered in the guide or is not visible to the camera.
           </p>
           <p><strong>Fix:</strong> Center your face in the frame, ensure good lighting, and tap <strong>Start
               Scan</strong> again.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Quality Warnings (Lighting, Movement)</h3>
           <p><strong>What it means:</strong> Conditions are not ideal for an accurate scan. <strong>Start Scan</strong>
             stays disabled while a blocking warning is active.</p>
           <p><strong>Fix:</strong> Adjust lighting, reduce movement, and wait for warnings to clear before starting a
             scan.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Camera Access Denied</h3>
           <p><strong>What it means:</strong> RoboVitals AI cannot use your device camera.</p>
           <p><strong>Fix:</strong> Allow camera access in your browser or device settings for this site, then refresh
             the page.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Lost Internet Connection</h3>
           <p><strong>What it means:</strong> An Internet connection is required to load the application, authorize the
             session, or submit results.</p>
           <p><strong>Fix:</strong> Restore your connection and try again. If submit failed, tap <strong>Try Submit
               Again</strong>.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Submit Failed / Try Submit Again</h3>
           <p><strong>What it means:</strong> Results could not be saved to your healthcare provider.</p>
           <p><strong>Fix:</strong> Tap <strong>Try Submit Again</strong> on the review screen. The app retries
             automatically on network errors. If the problem continues, contact your healthcare provider or support.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Scan Session Ended</h3>
           <p><strong>What it means:</strong> The measurement session ended before results could be completed (for
             example, no remaining session attempts from the vitals engine).</p>
           <p><strong>Fix:</strong> Tap <strong>Back</strong>, then tap <strong>Capture Vitals</strong> on the home
             screen to start a new session.</p>
         </div>
-        <div class="rv-error-block">
+        <div class="rv-errors-item">
           <h3>Vitals Engine Failed to Load</h3>
           <p><strong>What it means:</strong> The browser could not load the AI measurement engine (for example,
             WebAssembly unavailable or memory limits).</p>
@@ -549,17 +555,24 @@
         <h2>6. Customer Support and Contact Information</h2>
         <p>If you encounter issues or have questions, contact your healthcare provider or email Hellogard support at
           <a href="mailto:support@hellogard.com">support@hellogard.com</a>.</p>
-        <p class="rv-reference">
+        <div class="rv-callout">
+          <strong>Quick tip:</strong> For scan setup tips only, open the <strong>Instructions</strong> button in the app
+          (8-step before-you-scan guide). Use <strong>Help</strong> for this full Instructions for Use document.
+        </div>
+        <p class="rv-manual-lead">
           RoboVitals AI uses Informed Vital Core measurement technology. Reference eIFU:
           <a href="https://mindsetmedical.com/eifu/ivc-user-manual" target="_blank" rel="noopener noreferrer">mindsetmedical.com/eifu/ivc-user-manual</a>
         </p>
       </section>
     </main>
 
-    <footer class="rv-manual-footer">
-      <div class="rv-footer-logo-wrap">
-        <img src="/assets/images/robovitals-ai-logo.png" alt="" class="rv-footer-logo" height="auto" aria-hidden="true">
+    <footer class="rv-footer">
+      <div class="rv-footer-logo">
+        <img src="/assets/images/robovitals-ai-logo.png" alt="" class="rv-footer-logo-img" height="auto" aria-hidden="true">
       </div>
+      <p>© Hellogard Intelligence · RoboVitals AI<br>
+        <a href="mailto:support@hellogard.com">support@hellogard.com</a>
+      </p>
     </footer>
   </div>
 </body>

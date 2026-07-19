@@ -73,6 +73,7 @@ const RR_REPORTABLE_MIN = 9;
 const RR_REPORTABLE_MAX = 29;
 const RR_BOUNDARY_LOW = 8;
 const RR_BOUNDARY_HIGH = 30;
+const RR_UNIT = 'rpm';
 const SPO2_RANGE = { min: 95, max: 100 };
 const BP_SYS_RANGE = { min: 90, max: 120 };
 const BP_DIA_RANGE = { min: 60, max: 80 };
@@ -98,7 +99,7 @@ const METRIC_DEFS: Record<
   },
   rr: {
     title: 'Respiratory Rate',
-    normalRange: 'Normal Range: 12-22 bpm',
+    normalRange: 'Normal Range: 12-22 rpm',
     description:
       "Measures the number of breaths taken per minute. Each breath includes one inhalation and one exhalation. It is a key vital sign used to assess a person's respiratory function and overall clinical status.",
     cardKeys: ['RR'],
@@ -219,7 +220,7 @@ function formatRespiratoryRateValue(
       kind: 'out_of_range',
       valuePrefix: 'less than',
       valueNumber: String(RR_BOUNDARY_LOW),
-      valueUnit: 'bpm',
+      valueUnit: RR_UNIT,
     };
   }
 
@@ -228,7 +229,7 @@ function formatRespiratoryRateValue(
       kind: 'out_of_range',
       valuePrefix: 'greater than',
       valueNumber: String(RR_BOUNDARY_HIGH),
-      valueUnit: 'bpm',
+      valueUnit: RR_UNIT,
     };
   }
 
@@ -238,11 +239,11 @@ function formatRespiratoryRateValue(
         ? 'measured'
         : 'out_of_range',
       valueNumber: String(rounded),
-      valueUnit: 'bpm',
+      valueUnit: RR_UNIT,
     };
   }
 
-  return formatMeasuredValue(value, 'bpm', RR_NORMAL_RANGE.min, RR_NORMAL_RANGE.max);
+  return formatMeasuredValue(value, RR_UNIT, RR_NORMAL_RANGE.min, RR_NORMAL_RANGE.max);
 }
 
 function formatMeasuredValue(

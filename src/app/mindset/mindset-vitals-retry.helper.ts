@@ -1,4 +1,6 @@
 export const MINDSET_VITALS_MAX_ATTEMPTS = 3;
+/** Max measurement attempts when verifying PR/RR threshold readings (e.g. RR ≤ 8, PR < 40). */
+export const MINDSET_VITALS_BOUNDARY_MAX_ATTEMPTS = 2;
 
 export interface MindsetVitalMeasureClient {
   start(vitals: string[], videoEl: HTMLVideoElement): Promise<unknown>;
@@ -34,6 +36,43 @@ function extractFinalVitalsMap(result: Record<string, unknown>): Record<string, 
   return {};
 }
 
+function readPositiveNumber(value: unknown): number | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  const parsed = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function vitalPrefix(tag: string): string {
+  return tag.split('_')[0] ?? tag;
+}
+
+function isPrOrRrTag(tag: string): boolean {
+  return tag.startsWith('PR_') || tag.startsWith('RR_');
+}
+
+export function isPrOrRrBoundaryReading(
+  tag: string,
+  value: Record<string, unknown> | undefined,
+): boolean {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  if (tag.startsWith('PR_')) {
+    const hr = readPositiveNumber(value['hr']);
+    return hr != null && (hr < 40 || hr > 120);
+  }
+
+  if (tag.startsWith('RR_')) {
+    const rr = readPositiveNumber(value['rr']);
+    return rr != null && (rr <= 8 || rr >= 30);
+  }
+
+  return false;
+}
+
 export function gotReading(tag: string, value: Record<string, unknown> | undefined): boolean {
   if (!value || typeof value !== 'object') {
     return false;
@@ -62,16 +101,51 @@ export function gotReading(tag: string, value: Record<string, unknown> | undefin
   return Object.keys(value).length > 0;
 }
 
-function readPositiveNumber(value: unknown): number | undefined {
-  if (value == null) {
-    return undefined;
-  }
-  const parsed = typeof value === 'number' ? value : parseFloat(String(value));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 function isNonEmptySigns(signs: Record<string, unknown> | undefined): boolean {
   return !!signs && Object.keys(signs).length > 0;
+}
+
+function acceptExhaustedBoundaryVitals(
+  stillNeeded: string[],
+  boundaryVerificationScansByPrefix: Record<string, number>,
+  preservedBoundaryReadings: Record<string, Record<string, unknown>>,
+  collected: Record<string, Record<string, unknown>>,
+): string[] {
+  return stillNeeded.filter((tag) => {
+    const prefix = vitalPrefix(tag);
+    if (
+      isPrOrRrTag(tag) &&
+      boundaryVerificationScansByPrefix[prefix] >= MINDSET_VITALS_BOUNDARY_MAX_ATTEMPTS &&
+      preservedBoundaryReadings[tag]
+    ) {
+      collected[tag] = preservedBoundaryReadings[tag];
+      return false;
+    }
+
+    return true;
+  });
+}
+
+function mergePendingReadings(
+  target: Record<string, Record<string, unknown>>,
+  preservedBoundaryReadings: Record<string, Record<string, unknown>>,
+  collected: Record<string, Record<string, unknown>>,
+): Record<string, Record<string, unknown>> {
+  const merged = { ...target };
+
+  for (const [tag, reading] of Object.entries(preservedBoundaryReadings)) {
+    if (!collected[tag] && reading) {
+      merged[tag] = reading;
+    }
+  }
+
+  for (const [tag, reading] of Object.entries(collected)) {
+    if (reading && !gotReading(tag, reading) && isPrOrRrBoundaryReading(tag, reading)) {
+      merged[tag] = reading;
+    }
+  }
+
+  return merged;
 }
 
 export function measureOnce(
@@ -136,25 +210,45 @@ export async function measureWithRetries(
   const maxAttempts = options?.maxAttempts ?? MINDSET_VITALS_MAX_ATTEMPTS;
   const collected: Record<string, Record<string, unknown>> = {};
   const signsByAttempt: Record<string, unknown>[] = [];
+  const preservedBoundaryReadings: Record<string, Record<string, unknown>> = {};
+  const boundaryVerificationScansByPrefix: Record<string, number> = {};
   let lastStopEnvelope: Record<string, unknown> | null = null;
   let pendingVitalReadings: Record<string, Record<string, unknown>> = {};
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const stillNeeded = wantedVitals.filter((tag) => !gotReading(tag, collected[tag]));
+    let stillNeeded = wantedVitals.filter((tag) => !gotReading(tag, collected[tag]));
     if (stillNeeded.length === 0) {
       break;
     }
 
     if (attempt > 1) {
+      stillNeeded = acceptExhaustedBoundaryVitals(
+        stillNeeded,
+        boundaryVerificationScansByPrefix,
+        preservedBoundaryReadings,
+        collected,
+      );
+      if (stillNeeded.length === 0) {
+        break;
+      }
+
       const partialEnvelope = mergeCollectedIntoStopEnvelope(
         lastStopEnvelope,
         collected,
         signsByAttempt,
-        pendingVitalReadings,
+        mergePendingReadings(pendingVitalReadings, preservedBoundaryReadings, collected),
       );
       const wantsRetry = await options?.waitForRetry?.(stillNeeded, attempt, partialEnvelope);
       if (!wantsRetry) {
         break;
+      }
+    }
+
+    for (const tag of stillNeeded) {
+      const prefix = vitalPrefix(tag);
+      if (isPrOrRrTag(tag)) {
+        boundaryVerificationScansByPrefix[prefix] =
+          (boundaryVerificationScansByPrefix[prefix] ?? 0) + 1;
       }
     }
 
@@ -174,16 +268,35 @@ export async function measureWithRetries(
       const reading = readings[tag];
       if (gotReading(tag, reading)) {
         collected[tag] = reading;
+        delete preservedBoundaryReadings[tag];
         return;
       }
 
-      if (reading && typeof reading === 'object' && Object.keys(reading).length > 0) {
-        pendingVitalReadings[tag] = reading;
+      if (!reading || typeof reading !== 'object' || Object.keys(reading).length === 0) {
+        return;
+      }
+
+      pendingVitalReadings[tag] = reading;
+      if (isPrOrRrBoundaryReading(tag, reading)) {
+        preservedBoundaryReadings[tag] = reading;
       }
     });
 
     options?.onAttemptComplete?.(attempt);
   }
+
+  acceptExhaustedBoundaryVitals(
+    wantedVitals.filter((tag) => !gotReading(tag, collected[tag])),
+    boundaryVerificationScansByPrefix,
+    preservedBoundaryReadings,
+    collected,
+  );
+
+  pendingVitalReadings = mergePendingReadings(
+    pendingVitalReadings,
+    preservedBoundaryReadings,
+    collected,
+  );
 
   return mergeCollectedIntoStopEnvelope(
     lastStopEnvelope,

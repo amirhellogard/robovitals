@@ -17,6 +17,6 @@ export class IfuHelpButtonComponent {
   protected readonly instructionsPath = INSTRUCTIONS_FOR_USE_PATH;
 
   protected openInstructions(): void {
-    window.open(this.instructionsPath, 'robovitals-ifu', 'noopener,noreferrer');
+    window.open(this.instructionsPath, '_blank', 'noopener,noreferrer');
   }
 }

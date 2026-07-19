@@ -1,0 +1,73 @@
+.hg-rv-instructions-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(12, 74, 110, 0.22);
+  background: rgba(255, 255, 255, 0.88);
+  color: #0c4a6e;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.hg-rv-instructions-btn:hover {
+  background: #fff;
+  border-color: rgba(26, 178, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.hg-rv-instructions-btn--dark {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.hg-rv-instructions-btn--dark:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.hg-rv-instructions-btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+}
+
+.hg-rv-instructions-btn__icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.hg-rv-instructions-btn--dark .hg-rv-instructions-btn__icon {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f172a;
+}
+
+.hg-rv-instructions-btn:not(.hg-rv-instructions-btn--dark) .hg-rv-instructions-btn__icon {
+  background: #0c4a6e;
+  color: #fff;
+}
+
+.hg-rv-instructions-btn__text {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .hg-rv-instructions-btn__text {
+    display: none;
+  }
+
+  .hg-rv-instructions-btn {
+    padding: 8px;
+  }
+}

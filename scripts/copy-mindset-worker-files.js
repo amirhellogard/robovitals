@@ -160,14 +160,14 @@ function patchVitalClientIndex(indexPath) {
   }
 
   let content = fs.readFileSync(indexPath, 'utf8');
-  const signsGuardMarker = 'if (!k) return;';
+  const signsGuardMarker = 'if (!i) return;';
   const signsHandlerNeedle =
-    '}, v = async (k) => {\n' +
-    '    const { dataStatus: d } = k, g = Date.now();';
+    '}, d = async (i) => {\n' +
+    '    const { dataStatus: w } = i, b = Date.now();';
   const signsHandlerReplacement =
-    '}, v = async (k) => {\n' +
-    '    if (!k) return;\n' +
-    '    const { dataStatus: d } = k, g = Date.now();';
+    '}, d = async (i) => {\n' +
+    '    if (!i) return;\n' +
+    '    const { dataStatus: w } = i, b = Date.now();';
 
   let patched = content;
   if (!content.includes(signsGuardMarker) && content.includes(signsHandlerNeedle)) {
@@ -175,12 +175,33 @@ function patchVitalClientIndex(indexPath) {
     console.log(`Patched ${indexPath} → guard undefined signsMessage payloads`);
   }
 
-  const dataStatusNeedle = 'H.dataStatus = De(k.dataStatus), e.emit("signsMessage", H)';
+  const dataStatusNeedle = 'm.dataStatus = je(i.dataStatus), e.emit("signsMessage", m)';
   const dataStatusReplacement =
-    'H.dataStatus = De(k.dataStatus || []), e.emit("signsMessage", H)';
+    'm.dataStatus = je(i.dataStatus || []), e.emit("signsMessage", m)';
   if (patched.includes(dataStatusNeedle)) {
     patched = patched.replace(dataStatusNeedle, dataStatusReplacement);
     console.log(`Patched ${indexPath} → default empty signsMessage dataStatus`);
+  }
+
+  // Legacy SDK builds (pre 2.6.0-3 minification)
+  const legacySignsHandlerNeedle =
+    '}, v = async (k) => {\n' +
+    '    const { dataStatus: d } = k, g = Date.now();';
+  const legacySignsHandlerReplacement =
+    '}, v = async (k) => {\n' +
+    '    if (!k) return;\n' +
+    '    const { dataStatus: d } = k, g = Date.now();';
+  if (!patched.includes('if (!k) return;') && patched.includes(legacySignsHandlerNeedle)) {
+    patched = patched.replace(legacySignsHandlerNeedle, legacySignsHandlerReplacement);
+    console.log(`Patched ${indexPath} → guard undefined signsMessage payloads (legacy)`);
+  }
+
+  const legacyDataStatusNeedle = 'H.dataStatus = De(k.dataStatus), e.emit("signsMessage", H)';
+  const legacyDataStatusReplacement =
+    'H.dataStatus = De(k.dataStatus || []), e.emit("signsMessage", H)';
+  if (patched.includes(legacyDataStatusNeedle)) {
+    patched = patched.replace(legacyDataStatusNeedle, legacyDataStatusReplacement);
+    console.log(`Patched ${indexPath} → default empty signsMessage dataStatus (legacy)`);
   }
 
   if (patched !== content) {

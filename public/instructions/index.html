@@ -1,16 +1,328 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=user-manual.html">
-  <link rel="icon" type="image/png" href="./../../src/assets/images/favicon.png">
-  <link rel="apple-touch-icon" href="./../../src/assets/images/favicon.png">
-  <title>RoboVitals AI Instructions for Use</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vital-Trac Instructions</title>
+  <link rel="stylesheet" href="/instructions/instructions.css">
 </head>
-
 <body>
-  <p><a href="user-manual.html">RoboVitals AI Instructions for Use</a></p>
-</body>
+  <div class="rv-shell" id="rvShell">
+    <div class="rv-shell-progress" id="rvProgress" aria-hidden="true">
+      <span class="rv-shell-progress-fill" id="rvProgressFill"></span>
+    </div>
 
+    <div class="rv-shell-bg" aria-hidden="true">
+      <span class="rv-shell-orb rv-shell-orb-1"></span>
+      <span class="rv-shell-orb rv-shell-orb-2"></span>
+      <span class="rv-shell-orb rv-shell-orb-3"></span>
+    </div>
+
+    <header class="rv-shell-header">
+      <p class="rv-shell-eyebrow">Before you scan</p>
+      <h1 class="rv-shell-title">Instructions</h1>
+      <p class="rv-shell-lead">
+        Follow each tip for accurate vital measurements. Scroll through the guide, then continue when you are ready.
+      </p>
+      <div class="rv-shell-dots" id="rvHeroDots" aria-hidden="true"></div>
+    </header>
+
+    <main class="rv-shell-main" id="rvSections" aria-label="Scan instructions"></main>
+
+    <footer class="rv-shell-bar" id="rvEmbedBar">
+      <label class="rv-shell-bar-skip" id="rvSkipWrap">
+        <input type="checkbox" class="rv-shell-bar-skip-input" id="rvSkipFuture">
+        <span class="rv-shell-bar-skip-label">Don't show these instructions again</span>
+      </label>
+      <button type="button" class="rv-shell-bar-btn" id="rvContinueBtn">
+        <span class="rv-shell-bar-label">Continue to scan</span>
+        <svg class="rv-shell-bar-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M7.5 5l5 5-5 5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var IMAGE_BASE = '/assets/instructions/vital-trac-quick-view/steps/';
+      var STEP_COUNT = 8;
+
+      var CL = {
+        shellEmbed: 'rv-shell-embed',
+        shellBarVisible: 'rv-shell-bar-visible',
+        shellDot: 'rv-shell-dot',
+        shellDotActive: 'rv-shell-dot-active',
+        shellDotPassed: 'rv-shell-dot-passed',
+        card: 'rv-card',
+        cardReverse: 'rv-card-reverse',
+        cardActive: 'rv-card-active',
+        cardVisible: 'rv-card-visible',
+        cardInner: 'rv-card-inner',
+        cardMedia: 'rv-card-media',
+        cardFrame: 'rv-card-frame',
+        cardImage: 'rv-card-image',
+        cardContent: 'rv-card-content',
+        cardTitle: 'rv-card-title',
+        cardCopy: 'rv-card-copy',
+        step: 'rv-step',
+        stepNum: 'rv-step-num',
+        stepDivider: 'rv-step-divider',
+        stepMeta: 'rv-step-meta',
+        stepLabel: 'rv-step-label',
+        stepTotal: 'rv-step-total',
+      };
+
+      var STEPS = [
+        {
+          title: 'Ensure good lighting',
+          copy: 'Find a well-lit space with even lighting—no shadows or bright spots on your face.',
+          image: 'step-01.png',
+          alt: 'Example of poor lighting on the face',
+        },
+        {
+          title: 'Stabilize your device',
+          copy: 'Place your device in a stand or prop it up on a stable surface to keep it still during measurement.',
+          image: 'step-02.png',
+          alt: 'Phone placed on a stable stand',
+        },
+        {
+          title: "Don't blend in",
+          copy: 'Avoid wearing clothing that matches your background—for example, a white shirt against a white wall.',
+          image: 'step-03.png',
+          alt: 'Clothing that contrasts with the background',
+        },
+        {
+          title: 'Remove makeup and sunscreen',
+          copy: 'Your forehead, cheeks, and chin must be free of makeup or sunscreen.',
+          image: 'step-04.png',
+          alt: 'Face without makeup or sunscreen',
+        },
+        {
+          title: 'Fully reveal face, neck, and shoulders',
+          copy: 'Pull back hair and remove hats or accessories blocking your face, neck, or shoulders. Corrective glasses are allowed.',
+          image: 'step-05.png',
+          alt: 'Face, neck, and shoulders fully visible',
+        },
+        {
+          title: 'Keep still',
+          copy: 'Stay still during vital measurements. Do not talk or move your head while your vitals are measured.',
+          image: 'step-06.png',
+          alt: 'Staying still during measurement',
+        },
+        {
+          title: 'Get ready',
+          copy: 'Relax and sit comfortably with your legs uncrossed, feet on the floor, and back pressed lightly against the chair.',
+          image: 'step-07.png',
+          alt: 'Sitting comfortably before the scan',
+        },
+        {
+          title: "Ready for Start Scan",
+          copy: 'When you are ready, continue to the scan screen. Center your face in the on-screen guide. When you are properly positioned, the Start Scan button is enabled.',
+          image: 'step-08.png',
+          alt: 'Face centered in the on-screen guide with Start Scan enabled',
+        },
+      ];
+
+      var params = new URLSearchParams(window.location.search);
+      var embedMode = params.get('embed') === '1';
+      var captureFlow = params.get('capture') === '1';
+      var sectionsEl = document.getElementById('rvSections');
+      var shellEl = document.getElementById('rvShell');
+      var heroDotsEl = document.getElementById('rvHeroDots');
+      var embedBar = document.getElementById('rvEmbedBar');
+      var continueBtn = document.getElementById('rvContinueBtn');
+      var skipCheckbox = document.getElementById('rvSkipFuture');
+      var progressFill = document.getElementById('rvProgressFill');
+      var sectionEls = [];
+      var heroDots = [];
+
+      function stepImageUrl(fileName) {
+        return IMAGE_BASE + fileName;
+      }
+
+      function stepLabel(index) {
+        return String(index + 1).padStart(2, '0');
+      }
+
+      function createEl(tag, className) {
+        var el = document.createElement(tag);
+        if (className) {
+          el.className = className;
+        }
+        return el;
+      }
+
+      function buildHeroDots() {
+        for (var i = 0; i < STEP_COUNT; i++) {
+          var dot = createEl('span', CL.shellDot + (i === 0 ? ' ' + CL.shellDotActive : ''));
+          dot.setAttribute('data-step-index', String(i));
+          heroDotsEl.appendChild(dot);
+          heroDots.push(dot);
+        }
+      }
+
+      function setActiveStep(index) {
+        heroDots.forEach(function (dot, i) {
+          dot.classList.toggle(CL.shellDotActive, i === index);
+          dot.classList.toggle(CL.shellDotPassed, i < index);
+        });
+        sectionEls.forEach(function (section, i) {
+          section.classList.toggle(CL.cardActive, i === index);
+        });
+        updateEmbedBarVisibility(index);
+      }
+
+      function updateEmbedBarVisibility(activeStepIndex) {
+        if (!embedBar) {
+          return;
+        }
+
+        var show = embedMode && captureFlow && activeStepIndex >= STEP_COUNT - 1;
+        embedBar.classList.toggle(CL.shellBarVisible, show);
+      }
+
+      function buildSections() {
+        STEPS.forEach(function (step, index) {
+          var section = createEl('section', CL.card + (index % 2 === 1 ? ' ' + CL.cardReverse : ''));
+          section.setAttribute('data-step', stepLabel(index));
+          section.id = 'rv-step-' + stepLabel(index);
+
+          var inner = createEl('div', CL.cardInner);
+          var media = createEl('div', CL.cardMedia);
+          var frame = createEl('div', CL.cardFrame);
+          var image = createEl('img', CL.cardImage);
+
+          image.src = stepImageUrl(step.image);
+          image.alt = step.alt || '';
+          image.loading = index < 2 ? 'eager' : 'lazy';
+          image.decoding = 'async';
+
+          frame.appendChild(image);
+          media.appendChild(frame);
+
+          var content = createEl('div', CL.cardContent);
+          var stepBlock = createEl('div', CL.step);
+          var stepNum = createEl('span', CL.stepNum);
+          var stepDivider = createEl('span', CL.stepDivider);
+          var stepMeta = createEl('span', CL.stepMeta);
+          var stepLabelEl = createEl('span', CL.stepLabel);
+          var stepTotal = createEl('span', CL.stepTotal);
+          var heading = createEl('h2', CL.cardTitle);
+          var text = createEl('p', CL.cardCopy);
+
+          stepNum.setAttribute('aria-label', 'Step ' + (index + 1) + ' of ' + STEPS.length);
+          stepNum.textContent = stepLabel(index);
+          stepLabelEl.textContent = 'Step';
+          stepTotal.textContent = 'of ' + STEPS.length;
+          stepDivider.setAttribute('aria-hidden', 'true');
+          heading.textContent = step.title;
+          text.textContent = step.copy;
+
+          stepBlock.appendChild(stepNum);
+          stepBlock.appendChild(stepDivider);
+          stepMeta.appendChild(stepLabelEl);
+          stepMeta.appendChild(stepTotal);
+          stepBlock.appendChild(stepMeta);
+          content.appendChild(stepBlock);
+          content.appendChild(heading);
+          content.appendChild(text);
+
+          inner.appendChild(media);
+          inner.appendChild(content);
+          section.appendChild(inner);
+          sectionsEl.appendChild(section);
+          sectionEls.push(section);
+        });
+      }
+
+      function observeSections() {
+        var targets = document.querySelectorAll('.' + CL.card);
+
+        if (!('IntersectionObserver' in window)) {
+          targets.forEach(function (el) {
+            el.classList.add(CL.cardVisible);
+          });
+          return;
+        }
+
+        var revealObserver = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                entry.target.classList.add(CL.cardVisible);
+                revealObserver.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12, rootMargin: '0px 0px -5% 0px' }
+        );
+
+        var activeObserver = new IntersectionObserver(
+          function (entries) {
+            var best = null;
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                if (!best || entry.intersectionRatio > best.intersectionRatio) {
+                  best = entry;
+                }
+              }
+            });
+            if (best) {
+              var idx = sectionEls.indexOf(best.target);
+              if (idx >= 0) {
+                setActiveStep(idx);
+              }
+            }
+          },
+          { threshold: [0.25, 0.45, 0.65], rootMargin: '-20% 0px -45% 0px' }
+        );
+
+        targets.forEach(function (el) {
+          revealObserver.observe(el);
+          activeObserver.observe(el);
+        });
+      }
+
+      function updateScrollProgress() {
+        if (!progressFill) {
+          return;
+        }
+
+        var scrollTop = window.scrollY || document.documentElement.scrollTop;
+        var scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+        var progress = scrollHeight > 0 ? Math.min(1, scrollTop / scrollHeight) : 0;
+        progressFill.style.transform = 'scaleX(' + progress + ')';
+      }
+
+      function complete() {
+        var payload = {
+          type: 'hellogard.vital-trac.instructions.complete',
+          skipFuture: !!(skipCheckbox && skipCheckbox.checked),
+        };
+
+        if (embedMode && window.parent && window.parent !== window) {
+          window.parent.postMessage(payload, window.location.origin);
+          return;
+        }
+
+        window.location.replace('/');
+      }
+
+      buildHeroDots();
+      buildSections();
+      observeSections();
+      setActiveStep(0);
+      updateScrollProgress();
+      window.addEventListener('scroll', updateScrollProgress, { passive: true });
+
+      if (embedMode) {
+        shellEl.classList.add(CL.shellEmbed);
+        if (captureFlow) {
+          continueBtn.addEventListener('click', complete);
+        }
+      }
+    })();
+  </script>
+</body>
 </html>

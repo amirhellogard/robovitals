@@ -1,0 +1,18 @@
+<button
+  type="button"
+  class="hg-rv-instructions-btn"
+  [class.hg-rv-instructions-btn--dark]="variant === 'dark'"
+  [attr.aria-label]="label"
+  [title]="label"
+  (click)="openInstructions()">
+  <span class="hg-rv-instructions-btn__icon" aria-hidden="true">
+    <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path
+        fill-rule="evenodd"
+        clip-rule="evenodd"
+        d="M6.5 3.75a1 1 0 0 0-1 1v10.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V7.086a1 1 0 0 0-.293-.707L11.621 3.957A1 1 0 0 0 11.086 3.75H6.5Zm4.5 1.086V6.5a.5.5 0 0 0 .5.5h1.664L11 4.836ZM8 9.5h4v.75H8V9.5Zm0 2h4v.75H8v-.75Zm0 2h2.75v.75H8v-.75Z"
+        fill="currentColor" />
+    </svg>
+  </span>
+  <span class="hg-rv-instructions-btn__text">Instructions</span>
+</button>

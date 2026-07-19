@@ -37,6 +37,18 @@ export interface MindsetVitalsPatientStatus {
   message?: string;
 }
 
+export interface MindsetVitalsScanInstructionsPreference {
+  success: boolean;
+  skip: boolean;
+  message?: string;
+}
+
+export interface MindsetVitalsSessionTouchResponse {
+  success: boolean;
+  expired?: boolean;
+  message?: string;
+}
+
 export interface MindsetVitalsCaptureResponse {
   success: boolean;
   message: string;
@@ -154,6 +166,36 @@ export class MindsetVitalsService {
     );
   }
 
+  touchVitalsSession(patientId: string): Observable<MindsetVitalsSessionTouchResponse> {
+    return this.http.post<MindsetVitalsSessionTouchResponse>(
+      `${this.apiUrl}/${encodeURIComponent(patientId)}/session/touch`,
+      {},
+    );
+  }
+
+  invalidateVitalsSession(patientId: string): Observable<{ success: boolean; message?: string }> {
+    return this.http.post<{ success: boolean; message?: string }>(
+      `${this.apiUrl}/${encodeURIComponent(patientId)}/session/invalidate`,
+      {},
+    );
+  }
+
+  getScanInstructionsPreference(patientId: string): Observable<MindsetVitalsScanInstructionsPreference> {
+    return this.http.get<MindsetVitalsScanInstructionsPreference>(
+      `${this.apiUrl}/${encodeURIComponent(patientId)}/scan-instructions`,
+    );
+  }
+
+  setScanInstructionsPreference(
+    patientId: string,
+    skip: boolean,
+  ): Observable<MindsetVitalsScanInstructionsPreference> {
+    return this.http.put<MindsetVitalsScanInstructionsPreference>(
+      `${this.apiUrl}/${encodeURIComponent(patientId)}/scan-instructions`,
+      { skip },
+    );
+  }
+
   saveRoboVitalSandboxVitals(request: RoboVitalVitalsSaveRequestDTO): Observable<RoboVitalSaveResultDTO> {
     return this.http.post<RoboVitalSaveResultDTO>(this.roboVitalSandboxSaveUrl, request, {
       headers: this.roboVitalHeaders(),
@@ -174,6 +216,26 @@ export class MindsetVitalsService {
       } satisfies RoboVitalRegisterPatientRequestDTO,
       { headers: this.roboVitalHeaders() },
     );
+  }
+
+  /** Called by Android during patient enrollment (HelloGuard + Mindset registration). */
+  registerMobilePatient(
+    patientId: string,
+    request?: MindsetPatientRegistration & { returnUrl?: string; portalBaseUrl?: string },
+  ): Observable<{
+    success: boolean;
+    message?: string;
+    patientId?: string;
+    mindsetUserId?: string;
+    captureUrl?: string;
+  }> {
+    return this.http.post<{
+      success: boolean;
+      message?: string;
+      patientId?: string;
+      mindsetUserId?: string;
+      captureUrl?: string;
+    }>(`${this.normalizeBase(environment.apiBaseUrl)}api/mindset-vitals/mobile/patients/${encodeURIComponent(patientId)}/register`, request ?? {});
   }
 
   saveRoboVitalPatientRegistration(
