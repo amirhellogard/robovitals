@@ -324,6 +324,33 @@ async function initializeSDK() {
       addLog({ event: 'Attempt stopped', result }, 'info');
     });
 
+    // Lost-face handling (VT-615): when the face is undetected past the core's
+    // threshold (E-FDM-041), the SDK transparently restarts the current session.
+    // This happens BELOW our retry loop: it is not a 'stop' and does NOT consume
+    // one of our MAX_ATTEMPTS, so the loop is unaffected.
+    vitalClient.on('faceLost', (info) => {
+      addLog({ event: 'Face lost, restarting measurement', info }, 'warning');
+      addWarningMessage('Face not detected, restarting measurement');
+    });
+
+    vitalClient.on('restart', (info) => {
+      addLog({ event: 'Measurement restarted', info }, 'info');
+    });
+
+    // The face stayed lost for maxFaceLostRestarts in a row, so the SDK gave up
+    // and ended THIS attempt with noValidMeasurements: true / endReason:
+    // 'face-lost'. The retry loop sees the attempt's 'stop' with no new readings
+    // and will prompt for a retry as usual.
+    vitalClient.on('faceLostTimeout', (info) => {
+      addLog({ event: 'Gave up: face not detected', info }, 'error');
+      addWarningMessage('Could not detect a face. Please try again.');
+    });
+
+    // Critical core error (PR #51): the SDK ends the session immediately.
+    vitalClient.on('criticalError', (error) => {
+      addLog({ event: 'Critical error', error }, 'error');
+    });
+
     vitalClient.on('maxSessionTime', (duration) => {
       maxSessionTime = duration;
     });

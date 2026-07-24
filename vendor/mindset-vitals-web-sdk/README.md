@@ -356,6 +356,70 @@ vitalClient.on('signsMessage', (message) => {
 - `S-BPR-090` - Blood pressure ready
 - `S-SPO-100` - Oxygen saturation ready
 
+#### `criticalError`
+
+Fired when a critical error occurs that requires immediate session termination.
+
+```javascript
+vitalClient.on('criticalError', (error) => {
+  console.error('Critical error:', error.code, error.message);
+  // Session will be automatically terminated
+});
+```
+
+**Critical Error Codes:**
+
+- `C-GEN-003` - General critical error
+- `C-GEN-005` - General critical error
+- `C-VPU-051` - Vital processing unit error
+
+#### `faceLost`
+
+Fired when the face has been undetected long enough that the core reports `E-FDM-041`
+(roughly 1 second, per the core's own threshold). The SDK automatically restarts the
+current measurement attempt when this happens, so the measurement starts clean once the
+face returns. This is a recovery, not a failure: it does NOT emit `stop` and does NOT
+count as a retry attempt, so app-level retry loops are unaffected.
+
+```javascript
+vitalClient.on('faceLost', (info) => {
+  // info.restart      = which consecutive restart this is (1-based)
+  // info.maxRestarts  = the give-up cap (config.maxFaceLostRestarts, default 5)
+  showBanner('Face not detected, restarting measurement');
+});
+```
+
+#### `restart`
+
+Fired right after the core session has been restarted (e.g. following `faceLost`). Use it
+to reset per-attempt UI such as a progress bar or countdown; the session clock has been
+reset to the full session time.
+
+```javascript
+vitalClient.on('restart', ({ selectedVitals }) => resetProgressBar());
+```
+
+#### `faceLostTimeout`
+
+Fired when the face stays undetected for `maxFaceLostRestarts` consecutive restarts
+without recovering (default 5). The SDK gives up and ends the attempt: it emits this event
+and then a normal `stop`, whose result carries `noValidMeasurements: true` and
+`endReason: 'face-lost'`. A retry loop can treat this as a failed attempt ("couldn't
+detect a face") rather than restarting forever on an empty frame.
+
+```javascript
+vitalClient.on('faceLostTimeout', (info) => {
+  // info.restarts = how many restarts were attempted before giving up
+  showBanner('Could not detect a face. Please try again.');
+});
+```
+
+The give-up cap is configurable:
+
+```javascript
+const vitalClient = createVitalClient({ /* ... */, maxFaceLostRestarts: 5 });
+```
+
 #### `previewModeStart` / `previewModeStop`
 Fired when preview mode starts/stops.
 

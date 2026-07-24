@@ -237,8 +237,14 @@ For complete client library documentation, see [README.md](./README.md).
 **Quality feedback:**
 - `signsMessage` - Real-time guidance (face position, lighting, movement)
 
+**Face lost / restart:**
+- `faceLost` - Face undetected past the core's threshold (`E-FDM-041`); the SDK is transparently restarting this attempt (not a failed attempt, not a `stop`)
+- `restart` - The core session was restarted; reset any per-attempt UI (progress bar, countdown)
+- `faceLostTimeout` - Face stayed lost for `maxFaceLostRestarts` consecutive restarts; the SDK gives up and ends the attempt. The following `stop` result has `noValidMeasurements: true` and `endReason: 'face-lost'`
+
 **Errors:**
 - `error` - SDK errors
+- `criticalError` - Unrecoverable core error (`C-GEN-003`, `C-GEN-005`, `C-VPU-051`); the SDK ends the session immediately
 
 For complete event documentation, see [README.md](./README.md).
 

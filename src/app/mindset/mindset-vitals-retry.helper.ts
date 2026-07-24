@@ -67,7 +67,7 @@ export function isPrOrRrBoundaryReading(
 
   if (tag.startsWith('RR_')) {
     const rr = readPositiveNumber(value['rr']);
-    return rr != null && (rr <= 8 || rr >= 30);
+    return rr != null && (rr < 8 || rr > 30);
   }
 
   return false;
@@ -91,7 +91,7 @@ export function gotReading(tag: string, value: Record<string, unknown> | undefin
 
   if (tag.startsWith('RR_')) {
     const rr = readPositiveNumber(value['rr']);
-    return rr != null && rr > 8 && rr < 30;
+    return rr != null && rr >= 8 && rr <= 30;
   }
 
   if (tag.startsWith('SPO2_')) {
@@ -99,10 +99,6 @@ export function gotReading(tag: string, value: Record<string, unknown> | undefin
   }
 
   return Object.keys(value).length > 0;
-}
-
-function isNonEmptySigns(signs: Record<string, unknown> | undefined): boolean {
-  return !!signs && Object.keys(signs).length > 0;
 }
 
 function acceptExhaustedBoundaryVitals(
@@ -170,30 +166,26 @@ export function measureOnce(
 function mergeCollectedIntoStopEnvelope(
   lastStopEnvelope: Record<string, unknown> | null,
   collected: Record<string, Record<string, unknown>>,
+  vitalsByAttempt: Record<string, unknown>[],
   signsByAttempt: Record<string, unknown>[],
   pendingVitalReadings?: Record<string, Record<string, unknown>>,
 ): Record<string, unknown> {
-  let primary = signsByAttempt.length - 1;
-  for (let index = signsByAttempt.length - 1; index >= 0; index -= 1) {
-    if (isNonEmptySigns(signsByAttempt[index])) {
-      primary = index;
-      break;
-    }
-  }
 
-  const signsMsgs = signsByAttempt[primary] || {};
-  const prevSignsMsgs = signsByAttempt.filter((_, index) => index !== primary).reverse();
+  const signsMsgs = signsByAttempt[0] || {};
+  const prevSignsMsgs = signsByAttempt.slice(1);
+  const vitals = vitalsByAttempt[0] || {};
+  const prevVitals = vitalsByAttempt.slice(1);
+
+  // Preserve envelope fields from the last real SDK stop (timestamp, versions, etc.).
   const merged: Record<string, unknown> = { ...(lastStopEnvelope ?? {}) };
 
-  merged['finalVitalsMeasurementValues'] = collected;
-  const vitalsWrapper =
-    merged['vitals'] && typeof merged['vitals'] === 'object'
-      ? (merged['vitals'] as Record<string, unknown>)
-      : {};
-  merged['vitals'] = { ...vitalsWrapper, vitals: collected };
+  merged['vitals'] = vitals;
+  merged['prevVitals'] = prevVitals;
   merged['signsMsgs'] = signsMsgs;
   merged['prevSignsMsgs'] = prevSignsMsgs;
-  merged['noValidMeasurements'] = Object.keys(collected).length === 0;
+  merged['finalVitalsMeasurementValues'] = collected;
+  // Caller decides submittability from finalVitalsMeasurementValues (retries example).
+  merged['noValidMeasurements'] = false;
   if (pendingVitalReadings && Object.keys(pendingVitalReadings).length > 0) {
     merged['pendingVitalReadings'] = pendingVitalReadings;
   }
@@ -209,6 +201,8 @@ export async function measureWithRetries(
 ): Promise<Record<string, unknown>> {
   const maxAttempts = options?.maxAttempts ?? MINDSET_VITALS_MAX_ATTEMPTS;
   const collected: Record<string, Record<string, unknown>> = {};
+
+  const vitalsByAttempt: Record<string, unknown>[] = [];
   const signsByAttempt: Record<string, unknown>[] = [];
   const preservedBoundaryReadings: Record<string, Record<string, unknown>> = {};
   const boundaryVerificationScansByPrefix: Record<string, number> = {};
@@ -235,6 +229,7 @@ export async function measureWithRetries(
       const partialEnvelope = mergeCollectedIntoStopEnvelope(
         lastStopEnvelope,
         collected,
+        vitalsByAttempt,
         signsByAttempt,
         mergePendingReadings(pendingVitalReadings, preservedBoundaryReadings, collected),
       );
@@ -256,7 +251,14 @@ export async function measureWithRetries(
 
     const attemptResult = await measureOnce(client, stillNeeded, videoEl);
     lastStopEnvelope = attemptResult;
-    signsByAttempt.push(
+
+
+    vitalsByAttempt.unshift(
+      attemptResult['vitals'] && typeof attemptResult['vitals'] === 'object'
+        ? (attemptResult['vitals'] as Record<string, unknown>)
+        : {},
+    );
+    signsByAttempt.unshift(
       attemptResult['signsMsgs'] && typeof attemptResult['signsMsgs'] === 'object'
         ? (attemptResult['signsMsgs'] as Record<string, unknown>)
         : {},
@@ -301,6 +303,7 @@ export async function measureWithRetries(
   return mergeCollectedIntoStopEnvelope(
     lastStopEnvelope,
     collected,
+    vitalsByAttempt,
     signsByAttempt,
     pendingVitalReadings,
   );

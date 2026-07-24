@@ -10,7 +10,7 @@
   
     <nav class="nav">
       <div class="nav-content">
-        <h1>Vitals Web SDK <span class="version">v2.6.0-3</span></h1>
+        <h1>Vitals Web SDK <span class="version">v2.6.0-4</span></h1>
         <div class="nav-links">
           <a href="index.html" >Overview</a>
           <a href="integration_guide.html" class="active">Integration Guide</a>
@@ -245,9 +245,16 @@ app.post(&#39;/patient/vitals&#39;, async (req, res) =&gt; {
 <ul>
 <li><code>signsMessage</code> - Real-time guidance (face position, lighting, movement)</li>
 </ul>
+<p><strong>Face lost / restart:</strong></p>
+<ul>
+<li><code>faceLost</code> - Face undetected past the core&#39;s threshold (<code>E-FDM-041</code>); the SDK is transparently restarting this attempt (not a failed attempt, not a <code>stop</code>)</li>
+<li><code>restart</code> - The core session was restarted; reset any per-attempt UI (progress bar, countdown)</li>
+<li><code>faceLostTimeout</code> - Face stayed lost for <code>maxFaceLostRestarts</code> consecutive restarts; the SDK gives up and ends the attempt. The following <code>stop</code> result has <code>noValidMeasurements: true</code> and <code>endReason: &#39;face-lost&#39;</code></li>
+</ul>
 <p><strong>Errors:</strong></p>
 <ul>
 <li><code>error</code> - SDK errors</li>
+<li><code>criticalError</code> - Unrecoverable core error (<code>C-GEN-003</code>, <code>C-GEN-005</code>, <code>C-VPU-051</code>); the SDK ends the session immediately</li>
 </ul>
 <p>For complete event documentation, see <a href="index.html">README.md</a>.</p>
 <h2>Script commands to move worker, worker dependencies, and UMD module to a public directory</h2>

@@ -3,6 +3,7 @@ declare module '@mindset-vitals/web-sdk' {
     init(): Promise<void>;
     destroy(): Promise<void>;
     startPreviewMode(video: HTMLVideoElement): Promise<void>;
+    stopPreviewMode?(): Promise<void>;
     authorize(): Promise<{ authorizedVitals?: string[]; maxSessionTime?: number } | void>;
     start(vitals: string[], video: HTMLVideoElement): Promise<void>;
     stop(): Promise<unknown>;
@@ -15,5 +16,6 @@ declare module '@mindset-vitals/web-sdk' {
   export function createVitalClient(options: {
     workerDirectory: string;
     authenticator: (runToken: unknown) => Promise<unknown>;
+    maxFaceLostRestarts?: number;
   }): VitalClient;
 }

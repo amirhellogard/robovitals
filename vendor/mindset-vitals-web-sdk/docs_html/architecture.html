@@ -10,7 +10,7 @@
   
     <nav class="nav">
       <div class="nav-content">
-        <h1>Vitals Web SDK <span class="version">v2.6.0-3</span></h1>
+        <h1>Vitals Web SDK <span class="version">v2.6.0-4</span></h1>
         <div class="nav-links">
           <a href="index.html" >Overview</a>
           <a href="integration_guide.html" >Integration Guide</a>
@@ -159,6 +159,16 @@
 <li><code>S-BPR-090</code> - Blood pressure ready</li>
 <li><code>S-SPO-100</code> - Oxygen saturation ready</li>
 </ul>
+<h3>Lost Face Handling</h3>
+<p>If the face goes undetected long enough that the core reports <code>E-FDM-041</code> (about 1
+second), the Web SDK <strong>automatically restarts the current attempt</strong> so measurement starts
+clean when the face returns, rather than grinding on with no usable signal. This is a
+recovery, not a failure: it emits <code>faceLost</code> then <code>restart</code>, does not emit <code>stop</code>, and does
+not count as a retry attempt.</p>
+<p>If the face stays lost for <code>maxFaceLostRestarts</code> consecutive restarts (default 5, set via
+<code>config.maxFaceLostRestarts</code>), the SDK gives up: it emits <code>faceLostTimeout</code> and then ends
+the attempt with a <code>stop</code> result carrying <code>noValidMeasurements: true</code> and
+<code>endReason: &#39;face-lost&#39;</code>.</p>
 <h2>Distribution Structure</h2>
 <pre><code>dist/
 ├── index.js                    # ESM bundle
@@ -206,15 +216,16 @@
 </ul>
 <h3>Runtime Errors</h3>
 <ul>
-<li>Face not detected → Status code in <code>signsMessage</code></li>
+<li>Face not detected → <code>faceLost</code> event; the SDK auto-restarts the attempt (see Lost Face Handling). Gives up via <code>faceLostTimeout</code> after <code>maxFaceLostRestarts</code></li>
 <li>Poor lighting → Status code in <code>signsMessage</code></li>
+<li>Critical core error (<code>C-GEN-003</code>, <code>C-GEN-005</code>, <code>C-VPU-051</code>) → <code>criticalError</code> event; the SDK ends the session</li>
 <li>Authorization failed → Promise rejection</li>
 <li>Worker crash → <code>error</code> event</li>
 </ul>
 <h3>Recovery Strategies</h3>
 <ul>
 <li>User can retry authorization</li>
-<li>Face detection errors are transient (wait for better positioning)</li>
+<li>Lost-face is handled automatically: the SDK restarts the attempt on <code>E-FDM-041</code>, and surfaces <code>faceLostTimeout</code> only after repeated failures so a consumer can prompt the user</li>
 <li>Worker can be destroyed and recreated via <code>destroy()</code> + <code>init()</code></li>
 </ul>
 <h2>Browser Compatibility &amp; System Requirements</h2>

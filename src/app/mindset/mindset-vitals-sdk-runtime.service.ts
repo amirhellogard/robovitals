@@ -20,16 +20,40 @@ export interface MindsetVitalsPreloadProgress {
     ready: boolean;
 }
 
+export interface MindsetVitalsFaceLostInfo {
+    code?: string;
+    restart?: number;
+    maxRestarts?: number;
+    message?: string;
+}
+
+export interface MindsetVitalsFaceLostTimeoutInfo {
+    code?: string;
+    restarts?: number;
+    message?: string;
+}
+
+export interface MindsetVitalsCriticalErrorInfo {
+    code?: string;
+    message?: string;
+}
+
 export interface MindsetVitalsSdkSessionHandlers {
     onAuthorizedVitals: (vitals: string[]) => void;
     onMaxSessionTime: (duration: number) => void;
     onTimeLeft: (data: { percentComplete?: number; timeLeft?: number; maxTime?: number }) => void;
     onStop: (data: unknown) => void;
     onReady: () => void;
+    onStart?: (data: { selectedVitals?: string[] }) => void;
+    onPreviewModeStart?: () => void;
     onGuideCoordinates: (coords: { x: number; y: number; width: number; height: number }) => void;
     onSignsMessage: (message: {
         dataStatus?: Array<string | { message?: string; severity?: string; code?: string }>;
     }) => void;
+    onFaceLost?: (info: MindsetVitalsFaceLostInfo) => void;
+    onRestart?: (info: { selectedVitals?: string[]; restart?: number }) => void;
+    onFaceLostTimeout?: (info: MindsetVitalsFaceLostTimeoutInfo) => void;
+    onCriticalError?: (error: MindsetVitalsCriticalErrorInfo | unknown) => void;
     onLog: (msg: Record<string, unknown>) => void;
     onError: (error: unknown) => void;
 }
@@ -243,8 +267,26 @@ export class MindsetVitalsSdkRuntimeService {
         bind('timeLeft', handlers.onTimeLeft);
         bind('stop', handlers.onStop);
         bind('ready', handlers.onReady);
+        if (handlers.onStart) {
+            bind('start', handlers.onStart);
+        }
+        if (handlers.onPreviewModeStart) {
+            bind('previewModeStart', handlers.onPreviewModeStart);
+        }
         bind('guideCoordinates', handlers.onGuideCoordinates);
         bind('signsMessage', handlers.onSignsMessage);
+        if (handlers.onFaceLost) {
+            bind('faceLost', handlers.onFaceLost);
+        }
+        if (handlers.onRestart) {
+            bind('restart', handlers.onRestart);
+        }
+        if (handlers.onFaceLostTimeout) {
+            bind('faceLostTimeout', handlers.onFaceLostTimeout);
+        }
+        if (handlers.onCriticalError) {
+            bind('criticalError', handlers.onCriticalError);
+        }
         bind('log', handlers.onLog);
         bind('error', handlers.onError);
     }
@@ -386,6 +428,7 @@ export class MindsetVitalsSdkRuntimeService {
     private async createAndInitClient(): Promise<void> {
         const client = createVitalClient({
             workerDirectory: MINDSET_VITALS_WORKER_DIRECTORY,
+            maxFaceLostRestarts: 5,
             authenticator: async (runToken: unknown) => {
                 const patientId = this.currentPatientId;
                 if (!patientId) {

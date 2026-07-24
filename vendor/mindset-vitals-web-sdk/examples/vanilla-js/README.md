@@ -193,12 +193,15 @@ await vitalClient.start(selectedVitals, videoElement);
 - `timeLeft` - Progress updates (includes `percentComplete`)
 - `signsMessage` - Real-time quality feedback
 - `stop` - Measurement complete
+- `faceLost` / `restart` - Face was lost (`E-FDM-041`); the SDK auto-restarts the attempt
+- `faceLostTimeout` - Face stayed lost; the SDK gave up (`stop` result has `endReason: 'face-lost'`)
+- `criticalError` - Unrecoverable core error; the SDK ends the session
 
 ### Warning Codes
 
 | Code | Message |
 |------|---------|
-| `E-FDM-041` | Face not detected |
+| `E-FDM-041` | Face not detected (past ~1s the SDK auto-restarts the attempt) |
 | `E-DQM-021` | Please stay still |
 | `E-DQM-022` | Improve lighting |
 | `W-RES-079` | Face too far |

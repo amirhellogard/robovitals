@@ -145,6 +145,19 @@ Status codes in `signsMessage` events indicate when each vital is ready:
 - `S-BPR-090` - Blood pressure ready
 - `S-SPO-100` - Oxygen saturation ready
 
+### Lost Face Handling
+
+If the face goes undetected long enough that the core reports `E-FDM-041` (about 1
+second), the Web SDK **automatically restarts the current attempt** so measurement starts
+clean when the face returns, rather than grinding on with no usable signal. This is a
+recovery, not a failure: it emits `faceLost` then `restart`, does not emit `stop`, and does
+not count as a retry attempt.
+
+If the face stays lost for `maxFaceLostRestarts` consecutive restarts (default 5, set via
+`config.maxFaceLostRestarts`), the SDK gives up: it emits `faceLostTimeout` and then ends
+the attempt with a `stop` result carrying `noValidMeasurements: true` and
+`endReason: 'face-lost'`.
+
 ## Distribution Structure
 
 ```
@@ -200,14 +213,15 @@ Your backend calls the Mindset REST API with the `runToken`, receives an encrypt
 - Timeout on ready signal → Promise rejection
 
 ### Runtime Errors
-- Face not detected → Status code in `signsMessage`
+- Face not detected → `faceLost` event; the SDK auto-restarts the attempt (see Lost Face Handling). Gives up via `faceLostTimeout` after `maxFaceLostRestarts`
 - Poor lighting → Status code in `signsMessage`
+- Critical core error (`C-GEN-003`, `C-GEN-005`, `C-VPU-051`) → `criticalError` event; the SDK ends the session
 - Authorization failed → Promise rejection
 - Worker crash → `error` event
 
 ### Recovery Strategies
 - User can retry authorization
-- Face detection errors are transient (wait for better positioning)
+- Lost-face is handled automatically: the SDK restarts the attempt on `E-FDM-041`, and surfaces `faceLostTimeout` only after repeated failures so a consumer can prompt the user
 - Worker can be destroyed and recreated via `destroy()` + `init()`
 
 ## Browser Compatibility & System Requirements

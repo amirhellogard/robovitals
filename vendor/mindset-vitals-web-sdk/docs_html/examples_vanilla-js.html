@@ -10,7 +10,7 @@
   
     <nav class="nav">
       <div class="nav-content">
-        <h1>Vitals Web SDK <span class="version">v2.6.0-3</span></h1>
+        <h1>Vitals Web SDK <span class="version">v2.6.0-4</span></h1>
         <div class="nav-links">
           <a href="index.html" >Overview</a>
           <a href="integration_guide.html" >Integration Guide</a>
@@ -176,6 +176,9 @@ await vitalClient.start(selectedVitals, videoElement);
 <li><code>timeLeft</code> - Progress updates (includes <code>percentComplete</code>)</li>
 <li><code>signsMessage</code> - Real-time quality feedback</li>
 <li><code>stop</code> - Measurement complete</li>
+<li><code>faceLost</code> / <code>restart</code> - Face was lost (<code>E-FDM-041</code>); the SDK auto-restarts the attempt</li>
+<li><code>faceLostTimeout</code> - Face stayed lost; the SDK gave up (<code>stop</code> result has <code>endReason: &#39;face-lost&#39;</code>)</li>
+<li><code>criticalError</code> - Unrecoverable core error; the SDK ends the session</li>
 </ul>
 <h3>Warning Codes</h3>
 <table>
@@ -187,7 +190,7 @@ await vitalClient.start(selectedVitals, videoElement);
 </thead>
 <tbody><tr>
 <td><code>E-FDM-041</code></td>
-<td>Face not detected</td>
+<td>Face not detected (past ~1s the SDK auto-restarts the attempt)</td>
 </tr>
 <tr>
 <td><code>E-DQM-021</code></td>

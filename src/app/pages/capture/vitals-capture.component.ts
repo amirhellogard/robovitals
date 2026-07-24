@@ -129,7 +129,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   };
   private destroyPending = false;
   private qualityWarningTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private faceNotDetectedRestarting = false;
   private scanFinalizing = false;
   private scanFinalizeTimer: ReturnType<typeof setTimeout> | null = null;
   private measurementInFlight = false;
@@ -144,10 +143,14 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   private userChoseSubmitDuringWait = false;
   private hasMeasuredOnce = false;
   private resultsMeasurementActive = false;
-  private faceNotDetectedRestartTimer: ReturnType<typeof setTimeout> | null = null;
+  private criticalErrorActive = false;
   private faceNotDetectedWarningMessage: string | null = null;
   private static readonly FACE_NOT_DETECTED_CODE = 'E-FDM-041';
-  private static readonly FACE_NOT_DETECTED_RESTART_MS = 3000;
+  private static readonly FACE_NOT_DETECTED_MESSAGE = 'Face not detected';
+  private static readonly FACE_NOT_DETECTED_RESTARTING_MESSAGE =
+    'Face not detected, restarting measurement';
+  private static readonly FACE_NOT_DETECTED_GIVE_UP_MESSAGE =
+    'Could not detect a face. Please try again.';
   private captureEpoch = 0;
 
   private handlingMeasurementStop = false;
@@ -779,6 +782,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.handlingMeasurementStop = false;
     this.measurementInFlight = false;
     this.retryLoopActive = false;
+    this.criticalErrorActive = false;
     this.awaitingRetry = false;
     this.awaitingSessionReview = false;
     this.sessionReviewRows = [];
@@ -791,7 +795,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.clearQualityWarnings();
     this.faceNotDetectedWarningMessage = null;
     this.mindsetSdkRuntime.resetMeasurementState();
-    this.cancelFaceNotDetectedRestart();
     this.refreshFaceGuideOverlay();
     this.cdr.markForCheck();
   }
@@ -944,7 +947,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.showScanWarning = false;
     this.clearScanTimers();
     this.clearQualityWarnings();
-    this.cancelFaceNotDetectedRestart();
+    this.clearFaceNotDetectedWarning();
     this.scanState = 'scanning_in_progress';
     this.statusMessage = '';
     this.refreshFaceGuideOverlay();
@@ -1052,7 +1055,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.mobilePatientValidationFailed = false;
     this.clearFaceGuide();
     this.videoStageStyle = null;
-    this.cancelFaceNotDetectedRestart();
+    this.clearFaceNotDetectedWarning();
   }
 
   private syncCaptureCards(): void {
@@ -1398,6 +1401,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
         this.scanSecondsRemaining =
           timeLeft != null && Number.isFinite(timeLeft) ? Math.max(0, Math.ceil(timeLeft)) : 0;
 
+        if (this.faceNotDetectedWarningMessage && nextProgress > 0) {
+          this.clearFaceNotDetectedWarning();
+        }
+
         const measurementComplete =
           nextProgress >= 100 ||
           (timeLeft != null && Number.isFinite(timeLeft) && timeLeft <= 0);
@@ -1416,12 +1423,30 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
           this.cdr.markForCheck();
         }
       },
+      onStart: (data) => {
+        console.info('[Vitals SDK] Measurement started', data);
+      },
+      onPreviewModeStart: () => {
+        console.info('[Vitals SDK] Preview mode started');
+      },
       onGuideCoordinates: (coords) => {
         this.lastGuideCoords = coords;
         this.refreshFaceGuideOverlay();
       },
       onSignsMessage: (message) => {
         this.processSignsMessage(message);
+      },
+      onFaceLost: (info) => {
+        this.handleSdkFaceLost(info);
+      },
+      onRestart: () => {
+        this.handleSdkMeasurementRestart();
+      },
+      onFaceLostTimeout: (info) => {
+        this.handleSdkFaceLostTimeout(info);
+      },
+      onCriticalError: (error) => {
+        this.handleSdkCriticalError(error);
       },
       onLog: (msg) => {
         if (msg?.['wasmEnvReport']) {
@@ -1461,6 +1486,10 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       await this.runMeasurementSession();
     } catch (error) {
       console.error('Vitals scan failed:', error);
+      if (this.criticalErrorActive) {
+        this.criticalErrorActive = false;
+        return;
+      }
       this.returnToReadyScan(this.resolveErrorMessage(error));
     }
   }
@@ -1472,6 +1501,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
 
     this.measurementInFlight = true;
     this.retryLoopActive = true;
+    this.criticalErrorActive = false;
     this.progressPercent = 0;
     this.scanSecondsRemaining = 0;
     this.scanFinalizing = false;
@@ -1503,12 +1533,24 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
 
       const sdkResult = await measureWithRetries(this.vitalClient, video, wantedVitals, {
         maxAttempts: MINDSET_VITALS_MAX_ATTEMPTS,
-        onAttemptStarted: (attempt, maxAttempts, vitals) =>
-          this.beginRetryAttempt(attempt, maxAttempts, vitals),
-        waitForRetry: (stillNeeded, attempt, partialEnvelope) =>
-          this.waitForRetryPrompt(stillNeeded, attempt, partialEnvelope),
+        onAttemptStarted: (attempt, maxAttempts, vitals) => {
+          if (this.criticalErrorActive) {
+            return;
+          }
+          this.beginRetryAttempt(attempt, maxAttempts, vitals);
+        },
+        waitForRetry: (stillNeeded, attempt, partialEnvelope) => {
+          if (this.criticalErrorActive) {
+            return Promise.resolve(false);
+          }
+          return this.waitForRetryPrompt(stillNeeded, attempt, partialEnvelope);
+        },
         onAttemptComplete: () => this.endRetryAttempt(),
       });
+
+      if (this.criticalErrorActive) {
+        return;
+      }
 
       const vitalCoreVersion = this.mindsetSdkRuntime.getVitalCoreVersion();
       let mapped = mapSdkStopResultToCaptureRequest(
@@ -1518,22 +1560,23 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       );
       mapped = this.applyPendingVitalReadings(mapped, sdkResult, wantedVitals, wantedVitals);
 
+      const emptyScanMessage =
+        (sdkResult as Record<string, unknown> | null)?.['endReason'] === 'face-lost'
+          ? VitalsCaptureComponent.FACE_NOT_DETECTED_GIVE_UP_MESSAGE
+          : 'We could not measure your vitals. Tap Start Scan to try again.';
+
       if (this.userChoseSubmitDuringWait) {
         this.userChoseSubmitDuringWait = false;
         const reviewRows = buildVitalResultRowsForCapture(mapped, this.captureCards);
         if (!hasSubmittableResults(reviewRows)) {
-          this.resumeReadyScanAfterNoMeasurements(
-            'We could not measure your vitals. Tap Start Scan to try again.',
-          );
+          this.resumeReadyScanAfterNoMeasurements(emptyScanMessage);
         } else {
           await this.submitAndShowResults(mapped);
         }
       } else {
         const reviewRows = buildVitalResultRowsForCapture(mapped, this.captureCards);
         if (!hasSubmittableResults(reviewRows)) {
-          this.resumeReadyScanAfterNoMeasurements(
-            'We could not measure your vitals. Tap Start Scan to try again.',
-          );
+          this.resumeReadyScanAfterNoMeasurements(emptyScanMessage);
         } else {
           this.showSessionReviewBeforeSubmit(mapped);
         }
@@ -1543,7 +1586,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.awaitingRetry = false;
       this.waitForRetryResolver = null;
       this.measurementInFlight = false;
-      if (!this.awaitingSessionReview) {
+      if (!this.awaitingSessionReview && !this.criticalErrorActive) {
         this.retryAttemptNumber = 0;
         this.retryStillNeeded = [];
       }
@@ -1657,9 +1700,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
 
   private async handleMeasurementStop(data: unknown): Promise<void> {
     if (this.retryLoopActive) {
-      if (this.faceNotDetectedRestarting) {
-        this.faceNotDetectedRestarting = false;
-      }
       return;
     }
 
@@ -1667,26 +1707,13 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       this.handlingMeasurementStop ||
       this.destroyPending ||
       this.isSubmitting ||
-      this.scanState === 'scan_completed'
+      this.scanState === 'scan_completed' ||
+      this.criticalErrorActive
     ) {
       return;
     }
 
     if (this.scanState !== 'scanning_in_progress' && !this.scanFinalizing) {
-      return;
-    }
-
-    if (this.faceNotDetectedRestarting) {
-      this.faceNotDetectedRestarting = false;
-      this.handlingMeasurementStop = true;
-      this.clearScanTimers();
-      this.scanFinalizing = false;
-      this.progressAnimatingToComplete = false;
-      this.measurementInFlight = false;
-      this.mindsetSdkRuntime.resetMeasurementState();
-      this.cancelFaceNotDetectedRestart();
-      this.returnToReadyScan('Face not detected. Center your face in the frame, then tap Start Scan.');
-      this.handlingMeasurementStop = false;
       return;
     }
 
@@ -1696,7 +1723,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.progressAnimatingToComplete = false;
     this.measurementInFlight = false;
     this.mindsetSdkRuntime.resetMeasurementState();
-    this.cancelFaceNotDetectedRestart();
+    this.clearFaceNotDetectedWarning();
 
     try {
       const result = this.resolveStopResult(data);
@@ -2012,16 +2039,9 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
   private processSignsMessage(message: {
     dataStatus?: Array<string | { message?: string; severity?: string; code?: string }>;
   }): void {
-    const statuses = extractSdkWarningStatuses(message?.dataStatus);
-    const hasFaceNotDetected = statuses.some(
-      (status) => status.code === VitalsCaptureComponent.FACE_NOT_DETECTED_CODE,
+    const statuses = extractSdkWarningStatuses(message?.dataStatus).filter(
+      (status) => status.code !== VitalsCaptureComponent.FACE_NOT_DETECTED_CODE,
     );
-
-    if (!hasFaceNotDetected && this.faceNotDetectedWarningMessage) {
-      this.removeQualityWarning(this.faceNotDetectedWarningMessage);
-      this.faceNotDetectedWarningMessage = null;
-      this.cancelFaceNotDetectedRestart();
-    }
 
     if (!statuses.length) {
       return;
@@ -2034,15 +2054,7 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
       }
 
       newWarnings = true;
-      if (status.code === VitalsCaptureComponent.FACE_NOT_DETECTED_CODE) {
-        this.faceNotDetectedWarningMessage = status.message;
-        this.addQualityWarning(status.message, { persist: true });
-        if (this.scanState === 'scanning_in_progress' && !this.scanFinalizing) {
-          this.scheduleFaceNotDetectedRestart();
-        }
-      } else {
-        this.addQualityWarning(status.message);
-      }
+      this.addQualityWarning(status.message);
     }
 
     if (newWarnings) {
@@ -2050,39 +2062,126 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     }
   }
 
-  private scheduleFaceNotDetectedRestart(): void {
-    this.cancelFaceNotDetectedRestart();
-    this.faceNotDetectedRestartTimer = setTimeout(() => {
-      this.faceNotDetectedRestartTimer = null;
-      void this.restartScanDueToFaceNotDetected();
-    }, VitalsCaptureComponent.FACE_NOT_DETECTED_RESTART_MS);
-  }
-
-  private cancelFaceNotDetectedRestart(): void {
-    if (this.faceNotDetectedRestartTimer) {
-      clearTimeout(this.faceNotDetectedRestartTimer);
-      this.faceNotDetectedRestartTimer = null;
-    }
-  }
-
-  private async restartScanDueToFaceNotDetected(): Promise<void> {
+  private handleSdkFaceLost(info: { message?: string; restart?: number; maxRestarts?: number }): void {
     if (this.scanState !== 'scanning_in_progress' || this.scanFinalizing) {
       return;
     }
+    const message =
+      info?.message?.trim() ||
+      VitalsCaptureComponent.FACE_NOT_DETECTED_RESTARTING_MESSAGE;
 
-    this.faceNotDetectedRestarting = true;
-    this.cancelFaceNotDetectedRestart();
-    this.clearScanTimers();
-    this.clearQualityWarnings();
-    this.faceNotDetectedWarningMessage = null;
+    this.setFaceNotDetectedWarning(
+      message.includes('restart')
+        ? VitalsCaptureComponent.FACE_NOT_DETECTED_RESTARTING_MESSAGE
+        : VitalsCaptureComponent.FACE_NOT_DETECTED_MESSAGE,
+    );
+    console.info('[Vitals FaceLost] SDK restarting measurement', {
+      restart: info?.restart,
+      maxRestarts: info?.maxRestarts,
+    });
+    this.cdr.markForCheck();
+  }
 
-    try {
-      await this.mindsetSdkRuntime.stopMeasurement();
-    } catch (error) {
-      console.error('Face not detected scan restart failed:', error);
-      this.faceNotDetectedRestarting = false;
-      this.returnToReadyScan('Face not detected. Center your face in the frame, then tap Start Scan.');
+  private handleSdkMeasurementRestart(): void {
+    if (this.scanState !== 'scanning_in_progress') {
+      return;
     }
+
+    // Mid-attempt SDK restart — reset progress/countdown only; do not count as app retry.
+    this.scanFinalizing = false;
+    this.progressAnimatingToComplete = false;
+    this.clearScanTimers();
+    this.progressPercent = 0;
+    this.scanSecondsRemaining =
+      this.maxSessionTime > 0 ? Math.ceil(this.maxSessionTime) : 0;
+    this.setFaceNotDetectedWarning(VitalsCaptureComponent.FACE_NOT_DETECTED_RESTARTING_MESSAGE);
+    this.cdr.markForCheck();
+  }
+
+  private handleSdkFaceLostTimeout(info: { message?: string; restarts?: number }): void {
+    this.setFaceNotDetectedWarning(VitalsCaptureComponent.FACE_NOT_DETECTED_GIVE_UP_MESSAGE);
+    console.warn('[Vitals FaceLost] Gave up after repeated restarts', {
+      restarts: info?.restarts,
+      message: info?.message,
+    });
+    this.cdr.markForCheck();
+  }
+
+  private handleSdkCriticalError(error: unknown): void {
+    this.criticalErrorActive = true;
+    this.clearFaceNotDetectedWarning();
+    this.clearScanTimers();
+    this.scanFinalizing = false;
+    this.progressAnimatingToComplete = false;
+    this.mindsetSdkRuntime.resetMeasurementState();
+
+    if (this.waitForRetryResolver) {
+      this.resolveRetryPrompt(false);
+    }
+
+    const message =
+      this.resolveSdkCriticalErrorMessage(error) ||
+      'A critical vitals error occurred. Please try again.';
+    console.error('[Vitals CriticalError]', error);
+    this.setFailedState(message);
+  }
+
+  private resolveSdkCriticalErrorMessage(error: unknown): string | undefined {
+    if (error == null) {
+      return undefined;
+    }
+
+    if (typeof error === 'string' && error.trim()) {
+      return this.mapSdkErrorText(error);
+    }
+
+    if (typeof error === 'object') {
+      const record = error as Record<string, unknown>;
+      const code = typeof record['code'] === 'string' ? record['code'].trim() : '';
+      const message =
+        typeof record['message'] === 'string'
+          ? record['message'].trim()
+          : typeof record['error'] === 'string'
+            ? record['error'].trim()
+            : '';
+
+      if (code && message) {
+        return this.mapSdkErrorText(`${code}: ${message}`);
+      }
+      if (message) {
+        return this.mapSdkErrorText(message);
+      }
+      if (code) {
+        return this.mapSdkErrorText(code);
+      }
+    }
+
+    return this.resolveSdkErrorMessage(error);
+  }
+
+  private setFaceNotDetectedWarning(message: string): void {
+    const trimmed = message.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    if (
+      this.faceNotDetectedWarningMessage &&
+      this.faceNotDetectedWarningMessage !== trimmed
+    ) {
+      this.removeQualityWarning(this.faceNotDetectedWarningMessage);
+    }
+
+    this.faceNotDetectedWarningMessage = trimmed;
+    this.addQualityWarning(trimmed, { persist: true });
+  }
+
+  private clearFaceNotDetectedWarning(): void {
+    if (!this.faceNotDetectedWarningMessage) {
+      return;
+    }
+    this.removeQualityWarning(this.faceNotDetectedWarningMessage);
+    this.faceNotDetectedWarningMessage = null;
   }
 
   private get primaryGuidanceTip(): string | null {
@@ -2126,7 +2225,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.activeQualityWarnings = this.activeQualityWarnings.filter((item) => item !== message);
     if (this.faceNotDetectedWarningMessage === message) {
       this.faceNotDetectedWarningMessage = null;
-      this.cancelFaceNotDetectedRestart();
     }
     if (this.activeQualityWarnings.length === 0) {
       this.showScanWarning = false;
@@ -2236,7 +2334,6 @@ export class VitalsCaptureComponent implements OnInit, AfterViewInit, OnDestroy 
     this.clearQualityWarnings();
     this.faceNotDetectedWarningMessage = null;
     this.clearScanTimers();
-    this.cancelFaceNotDetectedRestart();
 
     await this.mindsetSdkRuntime.forceReleaseClient();
     this.vitalClient = null;

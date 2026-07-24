@@ -10,7 +10,7 @@
   
     <nav class="nav">
       <div class="nav-content">
-        <h1>Vitals Web SDK <span class="version">v2.6.0-3</span></h1>
+        <h1>Vitals Web SDK <span class="version">v2.6.0-4</span></h1>
         <div class="nav-links">
           <a href="index.html" class="active">Overview</a>
           <a href="integration_guide.html" >Integration Guide</a>
@@ -304,6 +304,51 @@ app.post(&#39;/api/vitals&#39;, async (req, res) =&gt; {
 <li><code>S-BPR-090</code> - Blood pressure ready</li>
 <li><code>S-SPO-100</code> - Oxygen saturation ready</li>
 </ul>
+<h4><code>criticalError</code></h4>
+<p>Fired when a critical error occurs that requires immediate session termination.</p>
+<pre><code class="language-javascript">vitalClient.on(&#39;criticalError&#39;, (error) =&gt; {
+  console.error(&#39;Critical error:&#39;, error.code, error.message);
+  // Session will be automatically terminated
+});
+</code></pre>
+<p><strong>Critical Error Codes:</strong></p>
+<ul>
+<li><code>C-GEN-003</code> - General critical error</li>
+<li><code>C-GEN-005</code> - General critical error</li>
+<li><code>C-VPU-051</code> - Vital processing unit error</li>
+</ul>
+<h4><code>faceLost</code></h4>
+<p>Fired when the face has been undetected long enough that the core reports <code>E-FDM-041</code>
+(roughly 1 second, per the core&#39;s own threshold). The SDK automatically restarts the
+current measurement attempt when this happens, so the measurement starts clean once the
+face returns. This is a recovery, not a failure: it does NOT emit <code>stop</code> and does NOT
+count as a retry attempt, so app-level retry loops are unaffected.</p>
+<pre><code class="language-javascript">vitalClient.on(&#39;faceLost&#39;, (info) =&gt; {
+  // info.restart      = which consecutive restart this is (1-based)
+  // info.maxRestarts  = the give-up cap (config.maxFaceLostRestarts, default 5)
+  showBanner(&#39;Face not detected, restarting measurement&#39;);
+});
+</code></pre>
+<h4><code>restart</code></h4>
+<p>Fired right after the core session has been restarted (e.g. following <code>faceLost</code>). Use it
+to reset per-attempt UI such as a progress bar or countdown; the session clock has been
+reset to the full session time.</p>
+<pre><code class="language-javascript">vitalClient.on(&#39;restart&#39;, ({ selectedVitals }) =&gt; resetProgressBar());
+</code></pre>
+<h4><code>faceLostTimeout</code></h4>
+<p>Fired when the face stays undetected for <code>maxFaceLostRestarts</code> consecutive restarts
+without recovering (default 5). The SDK gives up and ends the attempt: it emits this event
+and then a normal <code>stop</code>, whose result carries <code>noValidMeasurements: true</code> and
+<code>endReason: &#39;face-lost&#39;</code>. A retry loop can treat this as a failed attempt (&quot;couldn&#39;t
+detect a face&quot;) rather than restarting forever on an empty frame.</p>
+<pre><code class="language-javascript">vitalClient.on(&#39;faceLostTimeout&#39;, (info) =&gt; {
+  // info.restarts = how many restarts were attempted before giving up
+  showBanner(&#39;Could not detect a face. Please try again.&#39;);
+});
+</code></pre>
+<p>The give-up cap is configurable:</p>
+<pre><code class="language-javascript">const vitalClient = createVitalClient({ /* ... */, maxFaceLostRestarts: 5 });
+</code></pre>
 <h4><code>previewModeStart</code> / <code>previewModeStop</code></h4>
 <p>Fired when preview mode starts/stops.</p>
 <h4><code>guideCoordinates</code></h4>
